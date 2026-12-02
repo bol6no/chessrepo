@@ -6,257 +6,539 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
   />
-  <title>Тренажер дебютов — Telegram Mini App</title>
+  <title>ChessHelper — Тренажёр дебютов</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css"
-  />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
   <style>
+    :root {
+      --bg: #0f1318;
+      --card: #181e26;
+      --card-2: #222a35;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --ok-bg: #123524;
+      --ok-text: #6ee7b7;
+      --err-bg: #3b171e;
+      --err-text: #fca5a5;
+      --light-sq: #ebecd0;
+      --dark-sq: #779556;
+      --select-sq: rgba(246, 246, 105, 0.65);
+      --last-sq: rgba(186, 202, 68, 0.55);
+    }
+
     * {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
     }
+
     body {
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: #14171c;
-      color: #f1f5f9;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 16px;
       margin: 0;
       min-height: 100vh;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
     }
-    .card {
-      max-width: 440px;
+
+    .app {
       width: 100%;
-      background: #1e242d;
-      border-radius: 14px;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 18px;
       padding: 16px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
     }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
     h1 {
+      margin: 0;
       font-size: 18px;
-      margin: 0 0 4px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
     }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.16);
+      color: #93c5fd;
+      white-space: nowrap;
+    }
+
     .meta {
       font-size: 13px;
-      color: #94a3b8;
+      color: var(--muted);
       margin-bottom: 12px;
     }
-    #board,
-    #board * {
+
+    .board-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 10px;
+      overflow: hidden;
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
-    }
-    #board {
-      width: 100%;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
       margin-bottom: 12px;
     }
+
+    .board {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+    }
+
+    .sq {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .sq.light { background: var(--light-sq); }
+    .sq.dark { background: var(--dark-sq); }
+
+    .sq.last-move::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--last-sq);
+      pointer-events: none;
+    }
+
+    .sq.selected::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--select-sq);
+      pointer-events: none;
+    }
+
+    .sq.legal-dot::before {
+      content: "";
+      position: absolute;
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: rgba(20, 20, 20, 0.28);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .sq.legal-capture::before {
+      content: "";
+      position: absolute;
+      inset: 8%;
+      border-radius: 50%;
+      border: 4px solid rgba(20, 20, 20, 0.32);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .coord-rank,
+    .coord-file {
+      position: absolute;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .coord-rank {
+      top: 3px;
+      left: 4px;
+    }
+
+    .coord-file {
+      bottom: 3px;
+      right: 4px;
+    }
+
+    .sq.light .coord-rank,
+    .sq.light .coord-file { color: var(--dark-sq); }
+    .sq.dark .coord-rank,
+    .sq.dark .coord-file { color: var(--light-sq); }
+
+    .piece {
+      width: 86%;
+      height: 86%;
+      position: relative;
+      z-index: 4;
+      pointer-events: none;
+      filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.28));
+    }
+
     .status {
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: #27303f;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: var(--card-2);
       font-size: 14px;
       line-height: 1.4;
       margin-bottom: 12px;
+      transition: background 0.15s ease;
     }
+
     .status.ok {
-      background: #163828;
-      color: #6ee7b7;
+      background: var(--ok-bg);
+      color: var(--ok-text);
     }
+
     .status.err {
-      background: #421c22;
-      color: #fca5a5;
+      background: var(--err-bg);
+      color: var(--err-text);
     }
-    .controls {
-      display: flex;
+
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
+
     button {
-      flex: 1;
-      padding: 11px 12px;
       border: none;
-      border-radius: 8px;
-      background: #3b82f6;
-      color: #fff;
+      border-radius: 11px;
+      padding: 12px;
       font-size: 14px;
       font-weight: 600;
+      color: #fff;
+      background: var(--accent);
       cursor: pointer;
     }
+
     button:active {
-      transform: scale(0.99);
+      transform: scale(0.98);
     }
-    button:hover {
-      background: #2563eb;
+
+    button.ghost {
+      background: #2d3746;
+      color: #e2e8f0;
     }
-    button.secondary {
-      background: #334155;
-    }
-    button.secondary:hover {
-      background: #475569;
-    }
+
     .history {
       margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
       font-size: 13px;
       color: #cbd5e1;
+      line-height: 1.45;
       word-break: break-word;
     }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1 id="title">Тренажер дебюта: против защиты Пирца</h1>
-    <div id="meta" class="meta">Играешь белыми · Цель: провести главную линию</div>
-    <div id="board"></div>
-    <div id="status" class="status">Твой ход. Найди лучший ход за белых.</div>
-    <div class="controls">
-      <button id="hintBtn" class="secondary" type="button">Подсказка</button>
-      <button id="resetBtn" type="button">Начать заново</button>
+  <div class="app">
+    <div class="top-bar">
+      <h1>Защита Пирца · Главная линия</h1>
+      <span class="badge" id="progressBadge">0 / 8</span>
     </div>
-    <div id="history" class="history">Ходы: —</div>
+    <div class="meta" id="meta">Играешь белыми · Тапни фигуру и клетку</div>
+
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="status" id="status">Твой ход. Найди лучший ход за белых.</div>
+
+    <div class="actions">
+      <button type="button" class="ghost" id="hintBtn">Подсказка</button>
+      <button type="button" id="resetBtn">Начать заново</button>
+    </div>
+
+    <div class="history" id="history">Ходы: —</div>
   </div>
 
-  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
-  <script src="https://unpkg.com/chess.js@0.10.3/chess.min.js"></script>
-  <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
   <script>
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
       tg.ready();
       tg.expand();
-      if (typeof tg.disableVerticalSwipes === 'function') {
-        tg.disableVerticalSwipes();
-      }
-      if (typeof tg.setHeaderColor === 'function') {
-        tg.setHeaderColor('#1e242d');
-      }
-      if (typeof tg.setBackgroundColor === 'function') {
-        tg.setBackgroundColor('#14171c');
-      }
-      const userName = tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name;
-      if (userName) {
+      if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+      if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#181e26');
+      if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#0f1318');
+
+      const firstName = tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name;
+      if (firstName) {
         document.getElementById('meta').textContent =
-          `Игрок: ${userName} · Играешь белыми · Цель: главная линия`;
+          `Игрок: ${firstName} · Белые · Тапни фигуру и клетку`;
       }
     }
 
     const targetLine = ['e4', 'd6', 'd4', 'Nf6', 'Nc3', 'g6', 'Nf3', 'Bg7'];
+    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
     const game = new Chess();
     let stepIndex = 0;
-    let board = null;
+    let selectedSquare = null;
+    let legalTargets = new Map(); // targetSquare -> moveObj
+    let lastMove = null;
+    let botTimer = null;
 
-    const $status = document.getElementById('status');
-    const $history = document.getElementById('history');
+    const boardEl = document.getElementById('board');
+    const statusEl = document.getElementById('status');
+    const historyEl = document.getElementById('history');
+    const badgeEl = document.getElementById('progressBadge');
 
-    function setStatus(text, type = '') {
-      $status.textContent = text;
-      $status.className = 'status' + (type ? ' ' + type : '');
+    function pieceSvg(code) {
+      // code: 'wP', 'bK', etc.
+      const isWhite = code[0] === 'w';
+      const type = code[1];
+      const fill = isWhite ? '#ffffff' : '#1f242d';
+      const stroke = isWhite ? '#181c22' : '#f8fafc';
+      const sw = 2.2;
+
+      const shapes = {
+        P: `
+          <circle cx="22.5" cy="14.5" r="5.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <path d="M15 35c1.5-6 4.5-9 7.5-9s6 3 7.5 9H15z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `,
+        R: `
+          <path d="M13 12h4v4h3.5v-4h4v4H28v-4h4v7l-3 3v13H16V22l-3-3v-7z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <rect x="11.5" y="35" width="22" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `,
+        N: `
+          <path d="M14.5 35c.5-7.5 3.5-12 8.5-15l-2-4 5-2 2.5 4.5c4.5 1.5 7 5.5 6.5 12.5l1 4H14.5z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <circle cx="21.5" cy="18" r="1.4" fill="${stroke}"/>
+          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `,
+        B: `
+          <path d="M22.5 8.5c4.5 5 7 9.5 7 14 0 4.2-2.8 7.5-7 9.5-4.2-2-7-5.3-7-9.5 0-4.5 2.5-9 7-14z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <circle cx="22.5" cy="8" r="2.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `,
+        Q: `
+          <path d="M11 16l5.5 10L22.5 13l6 13L34 16l-2.5 19h-18L11 16z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <circle cx="10.5" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <circle cx="16.5" cy="12" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <circle cx="22.5" cy="10.5" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <circle cx="28.5" cy="12" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <circle cx="34.5" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `,
+        K: `
+          <path d="M22.5 7v7M19 10.5h7" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M15 35c-2.5-3.5-3.5-7-2-10.5 1.5-3.5 5-4.5 9.5-3 4.5-1.5 8-.5 9.5 3 1.5 3.5.5 7-2 10.5H15z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <line x1="22.5" y1="21" x2="22.5" y2="35" stroke="${stroke}" stroke-width="2"/>
+          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `
+      };
+
+      return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">${shapes[type] || ''}</svg>`;
+    }
+
+    function setStatus(text, kind = '') {
+      statusEl.textContent = text;
+      statusEl.className = 'status' + (kind ? ` ${kind}` : '');
+    }
+
+    function updateBadge() {
+      badgeEl.textContent = `${stepIndex} / ${targetLine.length}`;
     }
 
     function updateHistory() {
       const moves = game.history();
       if (!moves.length) {
-        $history.textContent = 'Ходы: —';
+        historyEl.textContent = 'Ходы: —';
         return;
       }
-      let formatted = '';
+      let out = '';
       for (let i = 0; i < moves.length; i += 2) {
-        const moveNum = Math.floor(i / 2) + 1;
-        formatted += `${moveNum}.${moves[i]}${moves[i + 1] ? ' ' + moves[i + 1] : ''} `;
+        const num = Math.floor(i / 2) + 1;
+        out += `${num}.${moves[i]}${moves[i + 1] ? ' ' + moves[i + 1] : ''} `;
       }
-      $history.textContent = 'Ходы: ' + formatted.trim();
+      historyEl.textContent = 'Ходы: ' + out.trim();
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+      const position = game.board(); // 8x8 from rank 8 (index 0) to rank 1 (index 7)
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const sqName = `${files[c]}${8 - r}`;
+          const isLight = (r + c) % 2 === 0;
+          const sqEl = document.createElement('div');
+          sqEl.className = `sq ${isLight ? 'light' : 'dark'}`;
+          sqEl.dataset.square = sqName;
+
+          if (lastMove && (lastMove.from === sqName || lastMove.to === sqName)) {
+            sqEl.classList.add('last-move');
+          }
+          if (selectedSquare === sqName) {
+            sqEl.classList.add('selected');
+          }
+
+          const cell = position[r][c];
+          if (legalTargets.has(sqName)) {
+            sqEl.classList.add(cell ? 'legal-capture' : 'legal-dot');
+          }
+
+          if (c === 0) {
+            const rankLabel = document.createElement('span');
+            rankLabel.className = 'coord-rank';
+            rankLabel.textContent = String(8 - r);
+            sqEl.appendChild(rankLabel);
+          }
+          if (r === 7) {
+            const fileLabel = document.createElement('span');
+            fileLabel.className = 'coord-file';
+            fileLabel.textContent = files[c];
+            sqEl.appendChild(fileLabel);
+          }
+
+          if (cell) {
+            const code = `${cell.color}${cell.type.toUpperCase()}`;
+            sqEl.insertAdjacentHTML('beforeend', pieceSvg(code));
+          }
+
+          sqEl.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            handleSquareTap(sqName);
+          });
+
+          boardEl.appendChild(sqEl);
+        }
+      }
+    }
+
+    function selectSquare(sqName) {
+      const piece = game.get(sqName);
+      if (!piece || piece.color !== 'w' || game.turn() !== 'w') {
+        selectedSquare = null;
+        legalTargets.clear();
+        renderBoard();
+        return;
+      }
+
+      const moves = game.moves({ square: sqName, verbose: true });
+      selectedSquare = sqName;
+      legalTargets = new Map(moves.map((m) => [m.to, m]));
+      renderBoard();
+    }
+
+    function applyUserMove(moveObj) {
+      const expectedSan = targetLine[stepIndex];
+      const played = game.move({
+        from: moveObj.from,
+        to: moveObj.to,
+        promotion: 'q'
+      });
+
+      selectedSquare = null;
+      legalTargets.clear();
+
+      if (!played) {
+        renderBoard();
+        return;
+      }
+
+      if (played.san === expectedSan) {
+        lastMove = { from: played.from, to: played.to };
+        stepIndex++;
+        updateBadge();
+        updateHistory();
+        renderBoard();
+
+        if (stepIndex >= targetLine.length) {
+          setStatus(`Чётко (${played.san})! Линия полностью разыграна.`, 'ok');
+          return;
+        }
+
+        setStatus(`Точно (${played.san}). Чёрные отвечают...`, 'ok');
+        botTimer = setTimeout(makeBotMove, 320);
+      } else {
+        game.undo();
+        renderBoard();
+        setStatus(
+          `Мимо плана: сыграл ${played.san}, а по линии ждём ${expectedSan}. Попробуй ещё раз.`,
+          'err'
+        );
+      }
     }
 
     function makeBotMove() {
-      if (stepIndex >= targetLine.length) {
-        setStatus('Линия пройдена! Отличная работа.', 'ok');
-        return;
-      }
-
+      if (stepIndex >= targetLine.length) return;
       const botSan = targetLine[stepIndex];
       const move = game.move(botSan);
       if (move) {
+        lastMove = { from: move.from, to: move.to };
         stepIndex++;
-        board.position(game.fen());
+        updateBadge();
         updateHistory();
+        renderBoard();
 
         if (stepIndex >= targetLine.length) {
-          setStatus('Линия пройдена! Ты разыграл дебют точно по плану.', 'ok');
+          setStatus('Линия завершена! Красиво разыграл против Пирца.', 'ok');
         } else {
           setStatus(`Чёрные сыграли ${botSan}. Твой ход.`, '');
         }
       }
     }
 
-    function onDragStart(source, piece) {
-      if (game.game_over() || stepIndex >= targetLine.length) return false;
-      if (piece.search(/^b/) !== -1) return false;
-    }
+    function handleSquareTap(sqName) {
+      if (stepIndex >= targetLine.length || game.game_over()) return;
+      if (game.turn() !== 'w') return;
 
-    function onDrop(source, target) {
-      const expectedSan = targetLine[stepIndex];
-
-      const legalMove = game.move({
-        from: source,
-        to: target,
-        promotion: 'q'
-      });
-
-      if (!legalMove) return 'snapback';
-
-      if (legalMove.san === expectedSan) {
-        stepIndex++;
-        updateHistory();
-
-        if (stepIndex >= targetLine.length) {
-          setStatus(`Верно (${legalMove.san})! Линия полностью пройдена.`, 'ok');
-          return;
-        }
-
-        setStatus(`Точно! Ход ${legalMove.san} по лучшей линии. Бот отвечает...`, 'ok');
-        setTimeout(makeBotMove, 350);
-      } else {
-        game.undo();
-        setStatus(
-          `Мимо плана: ты сыграл ${legalMove.san}, а по заданной линии ждём ${expectedSan}. Попробуй снова.`,
-          'err'
-        );
-        return 'snapback';
+      if (selectedSquare && legalTargets.has(sqName)) {
+        applyUserMove(legalTargets.get(sqName));
+        return;
       }
-    }
 
-    function onSnapEnd() {
-      board.position(game.fen());
-    }
+      if (selectedSquare === sqName) {
+        selectedSquare = null;
+        legalTargets.clear();
+        renderBoard();
+        return;
+      }
 
-    board = Chessboard('board', {
-      draggable: true,
-      position: 'start',
-      pieceTheme: 'https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/img/chesspieces/wikipedia/{piece}.png',
-      onDragStart,
-      onDrop,
-      onSnapEnd
-    });
+      selectSquare(sqName);
+    }
 
     document.getElementById('hintBtn').addEventListener('click', () => {
       if (stepIndex >= targetLine.length) {
-        setStatus('Линия уже завершена. Нажми «Начать заново».', 'ok');
+        setStatus('Линия уже пройдена. Жми «Начать заново».', 'ok');
         return;
       }
       setStatus(`Подсказка: следующий ход по линии — ${targetLine[stepIndex]}.`, '');
     });
 
     document.getElementById('resetBtn').addEventListener('click', () => {
+      if (botTimer) clearTimeout(botTimer);
       game.reset();
       stepIndex = 0;
-      board.start();
+      selectedSquare = null;
+      legalTargets.clear();
+      lastMove = null;
+      updateBadge();
       updateHistory();
+      renderBoard();
       setStatus('Позиция сброшена. Твой ход.', '');
     });
+
+    updateBadge();
+    updateHistory();
+    renderBoard();
   </script>
 </body>
 </html>
