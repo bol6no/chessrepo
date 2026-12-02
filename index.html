@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+  />
+  <title>Тренажер дебютов — Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css"
+  />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #14171c;
+      color: #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      margin: 0;
+      min-height: 100vh;
+    }
+    .card {
+      max-width: 440px;
+      width: 100%;
+      background: #1e242d;
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    h1 {
+      font-size: 18px;
+      margin: 0 0 4px;
+    }
+    .meta {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-bottom: 12px;
+    }
+    #board,
+    #board * {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #board {
+      width: 100%;
+      margin-bottom: 12px;
+    }
+    .status {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #27303f;
+      font-size: 14px;
+      line-height: 1.4;
+      margin-bottom: 12px;
+    }
+    .status.ok {
+      background: #163828;
+      color: #6ee7b7;
+    }
+    .status.err {
+      background: #421c22;
+      color: #fca5a5;
+    }
+    .controls {
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      flex: 1;
+      padding: 11px 12px;
+      border: none;
+      border-radius: 8px;
+      background: #3b82f6;
+      color: #fff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:active {
+      transform: scale(0.99);
+    }
+    button:hover {
+      background: #2563eb;
+    }
+    button.secondary {
+      background: #334155;
+    }
+    button.secondary:hover {
+      background: #475569;
+    }
+    .history {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #cbd5e1;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 id="title">Тренажер дебюта: против защиты Пирца</h1>
+    <div id="meta" class="meta">Играешь белыми · Цель: провести главную линию</div>
+    <div id="board"></div>
+    <div id="status" class="status">Твой ход. Найди лучший ход за белых.</div>
+    <div class="controls">
+      <button id="hintBtn" class="secondary" type="button">Подсказка</button>
+      <button id="resetBtn" type="button">Начать заново</button>
+    </div>
+    <div id="history" class="history">Ходы: —</div>
+  </div>
+
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://unpkg.com/chess.js@0.10.3/chess.min.js"></script>
+  <script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (typeof tg.disableVerticalSwipes === 'function') {
+        tg.disableVerticalSwipes();
+      }
+      if (typeof tg.setHeaderColor === 'function') {
+        tg.setHeaderColor('#1e242d');
+      }
+      if (typeof tg.setBackgroundColor === 'function') {
+        tg.setBackgroundColor('#14171c');
+      }
+      const userName = tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name;
+      if (userName) {
+        document.getElementById('meta').textContent =
+          `Игрок: ${userName} · Играешь белыми · Цель: главная линия`;
+      }
+    }
+
+    const targetLine = ['e4', 'd6', 'd4', 'Nf6', 'Nc3', 'g6', 'Nf3', 'Bg7'];
+
+    const game = new Chess();
+    let stepIndex = 0;
+    let board = null;
+
+    const $status = document.getElementById('status');
+    const $history = document.getElementById('history');
+
+    function setStatus(text, type = '') {
+      $status.textContent = text;
+      $status.className = 'status' + (type ? ' ' + type : '');
+    }
+
+    function updateHistory() {
+      const moves = game.history();
+      if (!moves.length) {
+        $history.textContent = 'Ходы: —';
+        return;
+      }
+      let formatted = '';
+      for (let i = 0; i < moves.length; i += 2) {
+        const moveNum = Math.floor(i / 2) + 1;
+        formatted += `${moveNum}.${moves[i]}${moves[i + 1] ? ' ' + moves[i + 1] : ''} `;
+      }
+      $history.textContent = 'Ходы: ' + formatted.trim();
+    }
+
+    function makeBotMove() {
+      if (stepIndex >= targetLine.length) {
+        setStatus('Линия пройдена! Отличная работа.', 'ok');
+        return;
+      }
+
+      const botSan = targetLine[stepIndex];
+      const move = game.move(botSan);
+      if (move) {
+        stepIndex++;
+        board.position(game.fen());
+        updateHistory();
+
+        if (stepIndex >= targetLine.length) {
+          setStatus('Линия пройдена! Ты разыграл дебют точно по плану.', 'ok');
+        } else {
+          setStatus(`Чёрные сыграли ${botSan}. Твой ход.`, '');
+        }
+      }
+    }
+
+    function onDragStart(source, piece) {
+      if (game.game_over() || stepIndex >= targetLine.length) return false;
+      if (piece.search(/^b/) !== -1) return false;
+    }
+
+    function onDrop(source, target) {
+      const expectedSan = targetLine[stepIndex];
+
+      const legalMove = game.move({
+        from: source,
+        to: target,
+        promotion: 'q'
+      });
+
+      if (!legalMove) return 'snapback';
+
+      if (legalMove.san === expectedSan) {
+        stepIndex++;
+        updateHistory();
+
+        if (stepIndex >= targetLine.length) {
+          setStatus(`Верно (${legalMove.san})! Линия полностью пройдена.`, 'ok');
+          return;
+        }
+
+        setStatus(`Точно! Ход ${legalMove.san} по лучшей линии. Бот отвечает...`, 'ok');
+        setTimeout(makeBotMove, 350);
+      } else {
+        game.undo();
+        setStatus(
+          `Мимо плана: ты сыграл ${legalMove.san}, а по заданной линии ждём ${expectedSan}. Попробуй снова.`,
+          'err'
+        );
+        return 'snapback';
+      }
+    }
+
+    function onSnapEnd() {
+      board.position(game.fen());
+    }
+
+    board = Chessboard('board', {
+      draggable: true,
+      position: 'start',
+      pieceTheme: 'https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/img/chesspieces/wikipedia/{piece}.png',
+      onDragStart,
+      onDrop,
+      onSnapEnd
+    });
+
+    document.getElementById('hintBtn').addEventListener('click', () => {
+      if (stepIndex >= targetLine.length) {
+        setStatus('Линия уже завершена. Нажми «Начать заново».', 'ok');
+        return;
+      }
+      setStatus(`Подсказка: следующий ход по линии — ${targetLine[stepIndex]}.`, '');
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      game.reset();
+      stepIndex = 0;
+      board.start();
+      updateHistory();
+      setStatus('Позиция сброшена. Твой ход.', '');
+    });
+  </script>
+</body>
+</html>
