@@ -20,15 +20,16 @@
       --green: #81b64c;
       --green-hover: #8fc458;
       --green-ink: #ffffff;
-      --good: #96bc4b;
-      --ok: #5c8db8;
-      --inaccuracy: #f0c15c;
+      --best: #96bc4b;
+      --good: #7fa650;
+      --book: #5c8db8;
+      --inacc: #f0c15c;
       --mistake: #e69138;
       --blunder: #ca3431;
       --sq-light: #ebecd0;
       --sq-dark: #779556;
       --sq-sel: rgba(255, 255, 51, 0.52);
-      --sq-last: rgba(155, 199, 0, 0.44);
+      --sq-last: rgba(155, 199, 0, 0.46);
     }
 
     * {
@@ -72,9 +73,9 @@
       gap: 8px;
     }
 
-    .pawn-icon {
-      width: 24px;
-      height: 24px;
+    .brand-mark {
+      width: 26px;
+      height: 26px;
       flex-shrink: 0;
     }
 
@@ -184,25 +185,51 @@
     .sq.dark .coord { color: var(--sq-light); }
 
     .piece {
-      width: 88%;
-      height: 88%;
+      width: 90%;
+      height: 90%;
       position: relative;
       z-index: 4;
       pointer-events: none;
-      filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.28));
+      filter: drop-shadow(0 1.5px 1.2px rgba(0, 0, 0, 0.28));
     }
+
+    .move-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10.5px;
+      font-weight: 900;
+      z-index: 6;
+      pointer-events: none;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+      border: 1.5px solid #1e1c19;
+    }
+
+    .mb-best { background: #96bc4b; color: #1b2409; }
+    .mb-good { background: #7fa650; color: #152008; }
+    .mb-book { background: #5c8db8; color: #ffffff; }
+    .mb-inacc { background: #f0c15c; color: #261b04; }
+    .mb-mistake { background: #e69138; color: #241202; }
+    .mb-blunder { background: #ca3431; color: #ffffff; }
 
     .coach {
       background: var(--panel-2);
       border-radius: 8px;
       padding: 10px 12px;
-      border-left: 4px solid var(--green);
+      border-left: 4px solid var(--book);
       margin-bottom: 10px;
     }
 
-    .coach.best { border-left-color: var(--good); }
-    .coach.book { border-left-color: var(--ok); }
-    .coach.inacc { border-left-color: var(--inaccuracy); }
+    .coach.best { border-left-color: var(--best); }
+    .coach.good { border-left-color: var(--good); }
+    .coach.book { border-left-color: var(--book); }
+    .coach.inacc { border-left-color: var(--inacc); }
     .coach.mistake { border-left-color: var(--mistake); }
     .coach.blunder { border-left-color: var(--blunder); }
 
@@ -215,6 +242,9 @@
     }
 
     .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       font-size: 11px;
       font-weight: 800;
       text-transform: uppercase;
@@ -226,15 +256,17 @@
     }
 
     .tag-pill.best { background: rgba(150, 188, 75, 0.22); color: #b7dc66; }
+    .tag-pill.good { background: rgba(127, 166, 80, 0.22); color: #a7cf73; }
     .tag-pill.book { background: rgba(92, 141, 184, 0.25); color: #9bc5ea; }
     .tag-pill.inacc { background: rgba(240, 193, 92, 0.22); color: #f7d37e; }
     .tag-pill.mistake { background: rgba(230, 145, 56, 0.22); color: #f3ae63; }
     .tag-pill.blunder { background: rgba(202, 52, 49, 0.25); color: #f27b78; }
 
     .eval-txt {
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #ffffff;
+      font-variant-numeric: tabular-nums;
     }
 
     .coach-text {
@@ -281,23 +313,21 @@
       word-break: break-word;
     }
 
-    .pgn-box b {
-      color: var(--text);
-    }
+    .pgn-box b { color: var(--text); }
   </style>
 </head>
 <body>
   <div class="app">
     <div class="top">
       <div class="brand">
-        <svg class="pawn-icon" viewBox="0 0 45 45" aria-hidden="true">
-          <circle cx="22.5" cy="14" r="5.5" fill="#ebecd0" stroke="#262421" stroke-width="2"/>
-          <path d="M14.5 35c1.5-6.2 4.8-9.2 8-9.2s6.5 3 8 9.2H14.5z" fill="#ebecd0" stroke="#262421" stroke-width="2" stroke-linejoin="round"/>
-          <rect x="11.5" y="35" width="22" height="4.2" rx="2" fill="#81b64c" stroke="#262421" stroke-width="1.8"/>
+        <svg class="brand-mark" viewBox="0 0 45 45" aria-hidden="true">
+          <rect x="3" y="3" width="39" height="39" rx="8" fill="#81b64c"/>
+          <path d="M22.5 9.5c-2.5 0-4.4 1.8-4.4 4.2 0 1.4.7 2.7 1.8 3.5-3.4 1.3-5.9 4.5-6.4 9.3h18c-.5-4.8-3-8-6.4-9.3 1.1-.8 1.8-2.1 1.8-3.5 0-2.4-1.9-4.2-4.4-4.2z" fill="#ffffff" stroke="#262421" stroke-width="1.6" stroke-linejoin="round"/>
+          <rect x="11.5" y="28" width="22" height="5.5" rx="2" fill="#ffffff" stroke="#262421" stroke-width="1.6"/>
         </svg>
         <div>
           <div class="title">Разбор дебюта</div>
-          <div class="subtitle" id="subLine">Играешь белыми · Умный разбор ходов</div>
+          <div class="subtitle" id="subLine">Играешь белыми · Оценка и логика ходов</div>
         </div>
       </div>
 
@@ -314,11 +344,11 @@
 
     <div class="coach book" id="coachBox">
       <div class="coach-head">
-        <span class="tag-pill book" id="tagPill">Дебют</span>
+        <span class="tag-pill book" id="tagPill">📖 Дебют</span>
         <span class="eval-txt" id="evalTxt">0.0</span>
       </div>
       <div class="coach-text" id="coachText">
-        Старт. В защите Пирца чёрные отдают центр и ставят фианкетто слона на g7, надеясь ударить по центру позже. Займи центр и развивай фигуры в темп.
+        Старт. В защите Пирца чёрные отдают центр и ставят фианкетто слона на g7, надеясь на подрывы по центру позже. Займи центр и развивай фигуры.
       </div>
     </div>
 
@@ -342,22 +372,34 @@
         if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#312e2b');
         const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
         if (u && u.first_name) {
-          document.getElementById('subLine').textContent = `${u.first_name} · Белые · Разбор идей и ошибок`;
+          document.getElementById('subLine').textContent = `${u.first_name} · Белые · Оценка и логика ходов`;
         }
       }
 
       const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-      const game = new Chess();
+      const pieceValues = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 
-      let selected = null;
-      let legalMoves = new Map();
-      let lastMove = null;
-      let botTimer = null;
+      const badgeSymbols = {
+        best: '★',
+        good: '✓',
+        book: '📖',
+        inacc: '?!',
+        mistake: '?',
+        blunder: '??'
+      };
 
-      // Линии ответов чёрных по префиксу истории ходов (SAN)
+      const badgeLabels = {
+        best: 'Лучший',
+        good: 'Хороший',
+        book: 'Теория',
+        inacc: 'Неточность',
+        mistake: 'Ошибка',
+        blunder: 'Зевок'
+      };
+
       const lines = {
         pirc_main: {
-          startText: 'Старт. Против защиты Пирца белым выгодно занять центр, не давать чёрным лёгких контрударов и спокойно развить фигуры.',
+          startText: 'Старт. В защите Пирца чёрные отдают центр ради фианкетто слона на g7 и контрудара по центру позже. Займи центр и выводи фигуры.',
           preferred: ['e4', 'd4', 'Nc3', 'Nf3', 'Be2', 'O-O'],
           replies: {
             'e4': 'd6',
@@ -365,16 +407,11 @@
             'e4,d6,d4,Nf6,Nc3': 'g6',
             'e4,d6,d4,Nf6,Nc3,g6,Nf3': 'Bg7',
             'e4,d6,d4,Nf6,Nc3,g6,Nf3,Bg7,Be2': 'O-O',
-            'e4,d6,d4,Nf6,Nc3,g6,Nf3,Bg7,Be2,O-O,O-O': 'c6',
-            // Если игрок пошёл 1.d4
-            'd4': 'g6',
-            'd4,g6,e4': 'Bg7',
-            'd4,g6,e4,Bg7,Nc3': 'd6',
-            'd4,g6,e4,Bg7,Nc3,d6,Nf3': 'Nf6'
+            'e4,d6,d4,Nf6,Nc3,g6,Nf3,Bg7,Be2,O-O,O-O': 'c6'
           }
         },
         pirc_austrian: {
-          startText: 'Австрийская схема: ставишь пехотный кулак e4+d4+f4 и давишь на центр и королевский фланг, но важно следить за полями вокруг короля.',
+          startText: 'Австрийская система: ставишь пехотный кулак e4+d4+f4 и давишь на центр и королевский фланг, но следи за полями у короля.',
           preferred: ['e4', 'd4', 'Nc3', 'f4', 'Nf3', 'Bd3'],
           replies: {
             'e4': 'd6',
@@ -386,7 +423,7 @@
           }
         },
         pirc_150: {
-          startText: 'Атака 150: надёжная расстановка со слоном на e3, ферзём на d2 и длинной рокировкой (O-O-O) под штурм на королевском фланге.',
+          startText: 'Атака 150: выстраиваешь слона на e3, ферзя на d2 и длинную рокировку (O-O-O) под атаку на королевском фланге.',
           preferred: ['e4', 'd4', 'Nc3', 'Be3', 'Qd2', 'Nf3'],
           replies: {
             'e4': 'd6',
@@ -399,6 +436,13 @@
         }
       };
 
+      const game = new Chess();
+      let selected = null;
+      let legalMoves = new Map();
+      let lastMove = null; // { from, to, badge }
+      let botTimer = null;
+      let currentEval = 0;
+
       const boardEl = document.getElementById('board');
       const coachBox = document.getElementById('coachBox');
       const tagPill = document.getElementById('tagPill');
@@ -407,30 +451,109 @@
       const pgnBox = document.getElementById('pgnBox');
       const lineSelect = document.getElementById('lineSelect');
 
-      function pieceSvg(code) {
-        const w = code[0] === 'w';
-        const t = code[1];
-        const fill = w ? '#ffffff' : '#24221f';
-        const stroke = w ? '#1c1a17' : '#f4f3ef';
-        const sw = 2.1;
+      // Фигуры в чистом стиле Neo (близко к дефолтному виду на Chess.com)
+      function neoPieceSvg(code) {
+        const isW = code[0] === 'w';
+        const p = code[1];
+        const fill = isW ? '#ffffff' : '#363430';
+        const stroke = isW ? '#262421' : '#141311';
+        const detailStroke = isW ? '#262421' : '#e6e4de';
+        const w = 1.9;
 
-        const map = {
-          P: `<circle cx="22.5" cy="14.5" r="5.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><path d="M15 35c1.5-6 4.5-9 7.5-9s6 3 7.5 9H15z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
-          R: `<path d="M13 12h4v4h3.5v-4h4v4H28v-4h4v7l-3 3v13H16V22l-3-3v-7z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><rect x="11.5" y="35" width="22" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
-          N: `<path d="M14.5 35c.5-7.5 3.5-12 8.5-15l-2-4 5-2 2.5 4.5c4.5 1.5 7 5.5 6.5 12.5l1 4H14.5z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><circle cx="21.5" cy="18" r="1.4" fill="${stroke}"/><rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
-          B: `<path d="M22.5 8.5c4.5 5 7 9.5 7 14 0 4.2-2.8 7.5-7 9.5-4.2-2-7-5.3-7-9.5 0-4.5 2.5-9 7-14z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><circle cx="22.5" cy="8" r="2.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
-          Q: `<path d="M11 16l5.5 10L22.5 13l6 13L34 16l-2.5 19h-18L11 16z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><circle cx="10.5" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><circle cx="16.5" cy="12" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><circle cx="22.5" cy="10.5" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><circle cx="28.5" cy="12" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><circle cx="34.5" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
-          K: `<path d="M22.5 7v7M19 10.5h7" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round"/><path d="M15 35c-2.5-3.5-3.5-7-2-10.5 1.5-3.5 5-4.5 9.5-3 4.5-1.5 8-.5 9.5 3 1.5 3.5.5 7-2 10.5H15z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><line x1="22.5" y1="21" x2="22.5" y2="35" stroke="${stroke}" stroke-width="2"/><rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`
-        };
-
-        return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">${map[t] || ''}</svg>`;
+        if (p === 'P') {
+          return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">
+            <circle cx="22.5" cy="14.2" r="5.6" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>
+            <path d="M14.2 35.5c1.2-6.6 4.5-9.8 8.3-9.8s7.1 3.2 8.3 9.8H14.2z" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"/>
+            <rect x="11" y="35.2" width="23" height="4.2" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>
+          </svg>`;
+        }
+        if (p === 'R') {
+          return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">
+            <path d="M12.5 11.5h4.2v3.6h3.7v-3.6h4.2v3.6h3.7v-3.6h4.2v6.8l-2.8 2.8v14.7H15.3V21.5l-2.8-2.8v-7.2z" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"/>
+            <rect x="11" y="35.5" width="23" height="4.2" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>
+          </svg>`;
+        }
+        if (p === 'N') {
+          return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">
+            <path d="M13.5 35.5c.4-6.4 2.4-11.2 6.8-14.6l-1.8-2.6 1.2-4.6 3.5-2.6 1.5 2.5c5.2.6 8.8 4.4 8.8 10.6 0 4.2-1.4 8.2-2.6 11.9H13.5z" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"/>
+            <path d="M25.5 14.5c2.4 1.6 3.8 4.4 3.8 8.5" fill="none" stroke="${detailStroke}" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="20.4" cy="15.2" r="1.4" fill="${detailStroke}"/>
+            <rect x="11" y="35.5" width="23" height="4.2" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>
+          </svg>`;
+        }
+        if (p === 'B') {
+          return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">
+            <path d="M22.5 8.5c4.8 4.8 7.6 9.8 7.6 14.4 0 4.5-3.1 7.8-7.6 9.8-4.5-2-7.6-5.3-7.6-9.8 0-4.6 2.8-9.6 7.6-14.4z" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"/>
+            <circle cx="22.5" cy="7.2" r="2.2" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>
+            <path d="M19.5 19.5l6 6M25.5 19.5l-6 6" stroke="${detailStroke}" stroke-width="1.5" stroke-linecap="round"/>
+            <rect x="11" y="35.5" width="23" height="4.2" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>
+          </svg>`;
+        }
+        if (p === 'Q') {
+          return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">
+            <path d="M10.5 16l5.6 10.5L22.5 12.5l6.4 14L34.5 16l-2.6 19.5H13.1L10.5 16z" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"/>
+            <circle cx="10" cy="14" r="2.1" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+            <circle cx="16.2" cy="11.5" r="2.1" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+            <circle cx="22.5" cy="10" r="2.1" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+            <circle cx="28.8" cy="11.5" r="2.1" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+            <circle cx="35" cy="14" r="2.1" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>
+            <rect x="11" y="35.5" width="23" height="4.2" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>
+          </svg>`;
+        }
+        return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">
+          <path d="M22.5 6.8v6.5M19.2 10h6.6" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round"/>
+          <path d="M14.5 35.5c-2.6-3.8-3.4-7.5-1.8-11 1.6-3.5 5.4-4.5 9.8-2.8 4.4-1.7 8.2-.7 9.8 2.8 1.6 3.5.8 7.2-1.8 11H14.5z" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"/>
+          <path d="M22.5 21.7v13.8" stroke="${detailStroke}" stroke-width="1.7"/>
+          <rect x="11" y="35.5" width="23" height="4.2" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${w}"/>
+        </svg>`;
       }
 
-      function setCoach(type, label, evalStr, msg) {
+      function computeMaterialBalance() {
+        const board = game.board();
+        let diff = 0;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const cell = board[r][c];
+            if (!cell || cell.type === 'k') continue;
+            const val = pieceValues[cell.type] || 0;
+            diff += cell.color === 'w' ? val : -val;
+          }
+        }
+        return diff; // положительное = перевес белых в пешках/фигурах
+      }
+
+      function computePositionalBonus() {
+        const board = game.board();
+        let bonus = 0;
+        const centerSquares = ['d4', 'e4', 'd5', 'e5'];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const cell = board[r][c];
+            if (!cell) continue;
+            const sq = `${files[c]}${8 - r}`;
+            const sign = cell.color === 'w' ? 1 : -1;
+            if (centerSquares.includes(sq) && cell.type === 'p') {
+              bonus += 0.25 * sign;
+            }
+            if (cell.type === 'n' && ['c3', 'f3', 'c6', 'f6'].includes(sq)) {
+              bonus += 0.15 * sign;
+            }
+          }
+        }
+        return bonus;
+      }
+
+      function formatEval(val) {
+        const rounded = Math.round(val * 10) / 10;
+        if (rounded > 0) return `+${rounded.toFixed(1)}`;
+        return rounded.toFixed(1);
+      }
+
+      function setCoach(type, evalNum, msg) {
         coachBox.className = `coach ${type}`;
         tagPill.className = `tag-pill ${type}`;
-        tagPill.textContent = label;
-        evalTxt.textContent = evalStr;
+        tagPill.textContent = `${badgeSymbols[type] || ''} ${badgeLabels[type] || 'Ход'}`.trim();
+        evalTxt.textContent = formatEval(evalNum);
         coachText.textContent = msg;
       }
 
@@ -447,37 +570,62 @@
         pgnBox.innerHTML = '<b>Ходы:</b> ' + out.join(' ');
       }
 
-      // Умный позиционный разбор хода белых (не сводится к "не та буква в массиве")
-      function evaluateWhiteMove(moveObj, prevHist) {
+      function analyzeWhiteMove(moveObj, prevHist, prevMat) {
         const san = moveObj.san;
+        const newMat = computeMaterialBalance();
+        const matGain = newMat - prevMat; // сколько материала выиграно этим ходом
+        const totalEval = newMat + computePositionalBonus();
         const moveNum = Math.floor(prevHist.length / 2) + 1;
         const activeLine = lines[lineSelect.value] || lines.pirc_main;
-        const idealForMove = activeLine.preferred[moveNum - 1];
+        const ideal = activeLine.preferred[moveNum - 1];
 
-        // Явные грубые/нелогичные дебютные ошибки
-        if (san === 'Qh5' || san === 'Qf3' || san === 'Qg4') {
+        // 1. Если игрок реально сожрал фигуру/пешку или провёл в ферзи
+        if (matGain >= 3) {
           return {
-            type: 'blunder',
-            label: 'Грубо',
-            evalStr: '-0.8',
-            text: `${san} — ранний выход ферзя в дебюте. Чёрные будут атаковать ферзя пешками и конями, выигрывая темпы для своего развития.`
+            type: 'best',
+            evalNum: totalEval,
+            text: `${san} — отличный удар! Ты выиграл крупный материал (перевес по материалу ${newMat > 0 ? '+' + newMat : newMat}). Теперь играй аккуратно, не подставляй свои фигуры и разменивай лишнее.`
           };
         }
 
-        if (san === 'a3' || san === 'a4' || san === 'h3' || san === 'h4') {
-          if (moveNum <= 3) {
+        if (matGain > 0) {
+          return {
+            type: 'good',
+            evalNum: totalEval,
+            text: `${san} — забрал материал (баланс материала: ${newMat > 0 ? '+' + newMat : newMat}). Удерживай перевес и доразвивай фигуры.`
+          };
+        }
+
+        // 2. Если у белых уже огромный материальный перевес (например, лишние фигуры/ферзь), не пишем бред про "0.3"
+        if (newMat >= 4) {
+          if (moveObj.piece === 'n' || moveObj.piece === 'b' || san === 'O-O' || san === 'O-O-O' || san.includes('+')) {
             return {
-              type: 'mistake',
-              label: 'Потеря темпа',
-              evalStr: '+0.1',
-              text: `${san} на старте тратит время на край доски, пока центр ещё не закреплён и лёгкие фигуры не в игре.`
+              type: 'good',
+              evalNum: totalEval,
+              text: `${san} при перевесе в ${newMat} пешки — надёжное продолжение: подключаешь фигуры/король в безопасности, лишний материал сам решит исход.`
             };
           }
           return {
-            type: 'inacc',
-            label: 'Неточно',
-            evalStr: '+0.3',
-            text: `${san} — профилактика или задел на фланг, но сейчас важнее доразвить фигуры и убрать короля.`
+            type: 'book',
+            evalNum: totalEval,
+            text: `${san} при перевесе по материалу (+${newMat}). Главное сейчас — не зевнуть тактику и спокойно довести перевес до победы.`
+          };
+        }
+
+        // 3. Дебютная оценка по смыслу хода
+        if (san === 'Qh5' || san === 'Qf3' || san === 'Qg4') {
+          return {
+            type: 'blunder',
+            evalNum: Math.min(totalEval, -0.5),
+            text: `${san} — слишком ранний выход ферзя. Чёрные будут атаковать ферзя пешками и конями, выигрывая темпы на развитии.`
+          };
+        }
+
+        if ((san === 'a3' || san === 'a4' || san === 'h3' || san === 'h4') && moveNum <= 3) {
+          return {
+            type: 'mistake',
+            evalNum: totalEval,
+            text: `${san} на старте тратит время на край доски, пока центр не закреплён и фигуры не выведены.`
           };
         }
 
@@ -485,147 +633,96 @@
           if (san === 'e4') {
             return {
               type: 'best',
-              label: 'Лучший',
-              evalStr: '+0.4',
-              text: '1.e4 — классический захват центра, открывает линии для слона f1 и ферзя и сразу заставляет чёрных определять план.'
+              evalNum: Math.max(totalEval, 0.4),
+              text: '1.e4 — лучший старт: сразу захватываешь центр, открываешь линии для слона и ферзя и не даёшь чёрным спокойно выстроить схему.'
             };
           }
-          if (san === 'd4') {
+          if (san === 'd4' || san === 'Nf3') {
             return {
               type: 'book',
-              label: 'Теория',
-              evalStr: '+0.3',
-              text: '1.d4 — надёжный центральный старт с сохранением гибкости: легко перейти и в классический центр, и в схемы с Nf3 / c4.'
-            };
-          }
-          if (san === 'Nf3') {
-            return {
-              type: 'book',
-              label: 'Гибко',
-              evalStr: '+0.3',
-              text: '1.Nf3 — выводит фигуру и не раскрывает карты по центру раньше времени, оставляя выбор за тобой.'
+              evalNum: Math.max(totalEval, 0.3),
+              text: `${san} — гибкий и здоровый старт с борьбой за центр и сохранением выбора планов.`
             };
           }
           return {
             type: 'inacc',
-            label: 'Неточно',
-            evalStr: '+0.1',
-            text: `${san} — не самый прямой способ побороться за центр на 1-м ходу. Центральные пешки (e4/d4) или Nf3 обычно практичнее.`
+            evalNum: totalEval,
+            text: `${san} — не самый прямой ход на 1-м ходу: лучше бороться за центр через e4, d4 или Nf3.`
           };
         }
 
         if (moveNum === 2) {
-          if (san === 'd4' && prevHist.includes('e4')) {
+          if ((san === 'd4' && prevHist.includes('e4')) || (san === 'e4' && prevHist.includes('d4'))) {
             return {
               type: 'best',
-              label: 'Лучший',
-              evalStr: '+0.6',
-              text: '2.d4 строит сильный пешечный центр e4+d4, ограничивает контригру чёрных в центре и даёт простор фигурам.'
-            };
-          }
-          if (san === 'e4' && prevHist.includes('d4')) {
-            return {
-              type: 'best',
-              label: 'Отлично',
-              evalStr: '+0.5',
-              text: '2.e4 превращает позицию в мощный центр e4+d4. Теперь важно аккуратно удержать его и доразвить лёгкие фигуры.'
+              evalNum: Math.max(totalEval, 0.6),
+              text: `${san} формирует крепкий пешечный центр e4+d4, ограничивает контрудар чёрных и даёт свободу фигурам.`
             };
           }
           if (san === 'Nf3' || san === 'Nc3') {
             return {
               type: 'book',
-              label: 'По плану',
-              evalStr: '+0.4',
-              text: `${san} развивает коня на естественное поле с давлением на центр. Главное — не затянуть с укреплением центра.`
+              evalNum: Math.max(totalEval, 0.4),
+              text: `${san} выводит коня на естественное поле с контролем центра.`
             };
           }
           if (san === 'd3') {
             return {
               type: 'inacc',
-              label: 'Пассивно',
-              evalStr: '+0.2',
-              text: '2.d3 сдерживает собственный центр и даёт чёрным лишний комфорт. Против схем Пирца центр чаще выгоднее ставить смелее.'
+              evalNum: totalEval,
+              text: '2.d3 сдерживает центр и отдаёт инициативу: против Пирца центр чаще выгоднее занимать активнее.'
             };
           }
         }
 
-        if (moveNum === 3) {
-          if ((san === 'Nc3' || san === 'Nf3') && moveObj.piece === 'n') {
-            return {
-              type: 'best',
-              label: 'Сильно',
-              evalStr: '+0.6',
-              text: `${san} выводит коня в центр/под центр, защищает пешку e4 (если нужно) и ускоряет подготовку рокировки.`
-            };
-          }
-          if (san === 'e5') {
-            return {
-              type: 'inacc',
-              label: 'Опасно',
-              evalStr: '+0.2',
-              text: '3.e5 — резкий толчок: конь чёрных уходит, а центр может стать целью для подрывов ...c5 или ...f6. Требует точного расчёта.'
-            };
-          }
-          if (san === 'Bd3') {
-            return {
-              type: 'inacc',
-              label: 'Скромно',
-              evalStr: '+0.3',
-              text: '3.Bd3 перекрывает пешку d4 и стоит не так гибко, как слон на c4, e2 или e3 при открытом центре.'
-            };
-          }
-        }
-
-        // Общая логика для дальнейших ходов дебюта
         if (san === 'O-O' || san === 'O-O-O') {
           return {
             type: 'best',
-            label: 'Безопасность',
-            evalStr: '+0.6',
-            text: `${san} прячет короля в укрытие и подключает ладью к игре — в дебюте это почти всегда сильный практический шаг.`
+            evalNum: Math.max(totalEval, 0.6),
+            text: `${san} убирает короля в безопасность и подключает ладью к игре.`
           };
         }
 
-        if (san === idealForMove) {
+        if (san === ideal || moveObj.piece === 'n' || moveObj.piece === 'b') {
           return {
-            type: 'best',
-            label: 'По плану',
-            evalStr: '+0.5',
-            text: `${san} отлично вписывается в выбранный план: развивает/координирует фигуры и сохраняет инициативу.`
-          };
-        }
-
-        if (moveObj.piece === 'n' || moveObj.piece === 'b') {
-          return {
-            type: 'book',
-            label: 'Развитие',
-            evalStr: '+0.4',
-            text: `${san} вводит лёгкую фигуру в игру. Смотри, не перекрывает ли она другие фигуры и не попадает ли под темпы.`
+            type: san === ideal ? 'best' : 'good',
+            evalNum: Math.max(totalEval, 0.4),
+            text: `${san} — логичное развитие/координация фигур в духе выбранного дебютного плана.`
           };
         }
 
         return {
           type: 'inacc',
-          label: 'Проверь план',
-          evalStr: '+0.3',
-          text: `${san} — допустимый по правилам ход, но оцените, помогает ли он развитию фигур и контролю центра лучше, чем вывод коня/слона или рокировка.`
+          evalNum: totalEval,
+          text: `${san} — допустимый ход, но в дебюте обычно выгоднее развивать лёгкие фигуры, укреплять центр или делать рокировку.`
         };
       }
 
-      function pickBlackReply(historyArr) {
+      function chooseBlackMove() {
+        const moves = game.moves({ verbose: true });
+        if (!moves.length) return null;
+
+        // Сначала — легальные взятия, если белые что-то подставили
+        const captures = moves.filter((m) => m.captured);
+        if (captures.length) {
+          captures.sort((a, b) => (pieceValues[b.captured] || 0) - (pieceValues[a.captured] || 0));
+          return captures[0].san;
+        }
+
+        // Иначе — заданная линия защиты Пирца
         const activeLine = lines[lineSelect.value] || lines.pirc_main;
-        const key = historyArr.join(',');
-        if (activeLine.replies[key]) {
+        const key = game.history().join(',');
+        if (activeLine.replies[key] && moves.some((m) => m.san === activeLine.replies[key])) {
           return activeLine.replies[key];
         }
-        // Умный fallback за чёрных в духе Пирца: сначала d6/Nf6/g6/Bg7/O-O, иначе первый легальный ход
-        const legal = game.moves();
-        if (!legal.length) return null;
-        const pircPriority = ['d6', 'Nf6', 'g6', 'Bg7', 'O-O', 'c6', 'Nbd7', 'e5'];
-        for (const cand of pircPriority) {
-          if (legal.includes(cand)) return cand;
+
+        // Иначе — естественное развитие за Пирца
+        const priority = ['d6', 'Nf6', 'g6', 'Bg7', 'O-O', 'c6', 'Nbd7', 'e5'];
+        for (const p of priority) {
+          if (moves.some((m) => m.san === p)) return p;
         }
-        return legal[0];
+
+        return moves[0].san;
       }
 
       function draw() {
@@ -639,13 +736,30 @@
             const el = document.createElement('div');
             el.className = `sq ${(r + c) % 2 === 0 ? 'light' : 'dark'}`;
 
-            if (lastMove && (lastMove.from === sq || lastMove.to === sq)) el.classList.add('last');
-            if (selected === sq) el.classList.add('sel');
-            if (legalMoves.has(sq)) el.classList.add(cell ? 'cap' : 'dot');
+            if (lastMove && (lastMove.from === sq || lastMove.to === sq)) {
+              el.classList.add('last');
+            }
+            if (selected === sq) {
+              el.classList.add('sel');
+            }
+            if (legalMoves.has(sq)) {
+              el.classList.add(cell ? 'cap' : 'dot');
+            }
 
             if (c === 0) el.insertAdjacentHTML('beforeend', `<span class="coord r">${8 - r}</span>`);
             if (r === 7) el.insertAdjacentHTML('beforeend', `<span class="coord f">${files[c]}</span>`);
-            if (cell) el.insertAdjacentHTML('beforeend', pieceSvg(`${cell.color}${cell.type.toUpperCase()}`));
+            if (cell) {
+              el.insertAdjacentHTML('beforeend', neoPieceSvg(`${cell.color}${cell.type.toUpperCase()}`));
+            }
+
+            // Значок оценки (★, ✓, ??, и т.д.) на поле куда пришёл последний ход
+            if (lastMove && lastMove.badge && lastMove.to === sq) {
+              const bType = lastMove.badge;
+              el.insertAdjacentHTML(
+                'beforeend',
+                `<span class="move-badge mb-${bType}">${badgeSymbols[bType] || ''}</span>`
+              );
+            }
 
             el.addEventListener('pointerdown', (e) => {
               e.preventDefault();
@@ -657,7 +771,7 @@
         }
       }
 
-      function clearSelection() {
+      function clearSel() {
         selected = null;
         legalMoves.clear();
       }
@@ -668,49 +782,48 @@
         if (selected && legalMoves.has(sq)) {
           const mv = legalMoves.get(sq);
           const prevHist = game.history();
+          const prevMat = computeMaterialBalance();
           const played = game.move({ from: mv.from, to: mv.to, promotion: 'q' });
-          clearSelection();
+          clearSel();
 
           if (!played) {
             draw();
             return;
           }
 
-          lastMove = { from: played.from, to: played.to };
+          const res = analyzeWhiteMove(played, prevHist, prevMat);
+          currentEval = res.evalNum;
+          lastMove = { from: played.from, to: played.to, badge: res.type };
           updatePgn();
           draw();
-
-          const evalRes = evaluateWhiteMove(played, prevHist);
-          setCoach(evalRes.type, `${evalRes.label} · ${played.san}`, evalRes.evalStr, evalRes.text);
+          setCoach(res.type, res.evalNum, res.text);
 
           if (game.game_over()) return;
 
           botTimer = setTimeout(() => {
             botTimer = null;
-            const bSan = pickBlackReply(game.history());
+            const bSan = chooseBlackMove();
             if (!bSan) return;
             const bMove = game.move(bSan);
             if (bMove) {
-              lastMove = { from: bMove.from, to: bMove.to };
+              const postBlackEval = computeMaterialBalance() + computePositionalBonus();
+              currentEval = postBlackEval;
+              lastMove = { from: bMove.from, to: bMove.to, badge: null };
               updatePgn();
               draw();
-              const nextMoveNum = Math.floor(game.history().length / 2) + 1;
-              const activeLine = lines[lineSelect.value] || lines.pirc_main;
-              const rec = activeLine.preferred[nextMoveNum - 1];
               setCoach(
-                'book',
-                `Чёрные · ${bMove.san}`,
-                evalRes.evalStr,
-                `${evalRes.text} Чёрные сыграли ${bMove.san} — твой ${nextMoveNum}-й ход${rec ? ` (ориентир: ${rec})` : ''}.`
+                res.type,
+                postBlackEval,
+                `${res.text} Чёрные ответили ${bMove.san}.`
               );
             }
-          }, 340);
+          }, 320);
 
           return;
         }
 
         if (selected === sq) {
-          clearSelection();
+          clearSel();
           draw();
           return;
         }
@@ -720,7 +833,7 @@
           selected = sq;
           legalMoves = new Map(game.moves({ square: sq, verbose: true }).map((m) => [m.to, m]));
         } else {
-          clearSelection();
+          clearSel();
         }
         draw();
       }
@@ -730,7 +843,7 @@
           clearTimeout(botTimer);
           botTimer = null;
         }
-        clearSelection();
+        clearSel();
         if (game.turn() === 'w' && game.history().length >= 2) {
           game.undo();
           game.undo();
@@ -738,10 +851,11 @@
           game.undo();
         }
         const h = game.history({ verbose: true });
-        lastMove = h.length ? { from: h[h.length - 1].from, to: h[h.length - 1].to } : null;
+        lastMove = h.length ? { from: h[h.length - 1].from, to: h[h.length - 1].to, badge: null } : null;
+        currentEval = computeMaterialBalance() + computePositionalBonus();
         updatePgn();
         draw();
-        setCoach('book', 'Шаг назад', '0.0', 'Откатили ход. Попробуй другой вариант или проверь идею позиции.');
+        setCoach('book', currentEval, 'Откатили ход. Попробуй другой вариант.');
       });
 
       document.getElementById('tipBtn').addEventListener('click', () => {
@@ -749,15 +863,13 @@
         const activeLine = lines[lineSelect.value] || lines.pirc_main;
         const rec = activeLine.preferred[moveNum - 1];
         const legal = game.moves();
-        const hintMove = (rec && legal.includes(rec)) ? rec : legal[0];
-
+        const hint = (rec && legal.includes(rec)) ? rec : legal[0];
         setCoach(
           'inacc',
-          'Подсказка',
-          '~',
-          hintMove
-            ? `Для этого плана сейчас хорошо смотрится ход ${hintMove}. Оцени, как он влияет на центр, развитие и короля.`
-            : 'Позиция завершена.'
+          currentEval,
+          hint
+            ? `Ориентир сейчас: ${hint}. Оцени контроль центра, развитие фигур и безопасность короля.`
+            : 'Ходов нет.'
         );
       });
 
@@ -767,12 +879,13 @@
           botTimer = null;
         }
         game.reset();
-        clearSelection();
+        clearSel();
         lastMove = null;
+        currentEval = 0;
         updatePgn();
         draw();
         const activeLine = lines[lineSelect.value] || lines.pirc_main;
-        setCoach('book', 'Дебют', '0.0', activeLine.startText);
+        setCoach('book', 0, activeLine.startText);
       }
 
       document.getElementById('newBtn').addEventListener('click', resetGame);
@@ -781,7 +894,7 @@
       updatePgn();
       draw();
       const activeLine = lines[lineSelect.value] || lines.pirc_main;
-      setCoach('book', 'Дебют', '0.0', activeLine.startText);
+      setCoach('book', 0, activeLine.startText);
     })();
   </script>
 </body>
