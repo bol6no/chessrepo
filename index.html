@@ -290,3 +290,432 @@
     }
 
     .moves-strip strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <div>
+        <div class="eyebrow">Дебютный разбор · Белые</div>
+        <h1>Против защиты Пирца</h1>
+        <div class="sub" id="playerSub">Разбор каждого хода без воды</div>
+      </div>
+      <div class="step-pill" id="stepPill">Ход 1/4</div>
+    </div>
+
+    <div class="board-frame">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="analysis-box" id="analysisBox">
+      <div class="verdict" id="verdict">Старт позиции</div>
+      <div class="explanation" id="explanation">
+        Чёрные готовы отдать тебе центр в обмен на фианкетто слона на g7 и контрудар по центру позже. Займи центр и развивай фигуры в темп.
+      </div>
+    </div>
+
+    <div class="controls">
+      <button type="button" class="btn-secondary" id="ideaBtn">Идея хода</button>
+      <button type="button" class="btn-primary" id="resetBtn">Сначала</button>
+    </div>
+
+    <div class="moves-strip" id="movesStrip"><strong>Нотация:</strong> —</div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+      if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#141820');
+      if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#0c0e12');
+
+      const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
+      if (user && user.first_name) {
+        document.getElementById('playerSub').textContent =
+          `${user.first_name} · Разбор смысла ходов и ошибок`;
+      }
+    }
+
+    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    const game = new Chess();
+
+    let selectedSq = null;
+    let legalMap = new Map();
+    let lastMove = null;
+    let botTimer = null;
+    let whiteMoveIndex = 0; // 0..3 (всего 4 хода белых в разборе)
+
+    // Сценарии для каждого из 4 ходов белых:
+    // best: основной ход с подробным разбором
+    // alt: рабочая/допустимая альтернатива (не ошибка, но не главный план)
+    // bad: разбор конкретных плохих/нелогичных ходов + общий разбор почему ход слаб
+    // idea: краткая подсказка-идея без спойлера в лоб (или с акцентом на смысл)
+    const plan = [
+      {
+        stepLabel: '1/4',
+        best: {
+          san: 'e4',
+          verdict: 'Отлично · Захват центра',
+          text: '1.e4 — самый прямой способ сразу забрать центр, открыть линии для ферзя и белопольного слона и не дать чёрным спокойно выстроить скромный сетап.'
+        },
+        alt: {
+          sans: ['d4', 'Nf3'],
+          verdict: 'Нормально · Гибкий старт',
+          text: 'Тоже рабочий старт: через d4 или Nf3 ты сохраняешь гибкость, но 1.e4 сразу провоцирует чёрных на конкретные решения по центру и королевскому флангу.'
+        },
+        badBySan: {
+          'c4': '1.c4 — это английское начало, а не борьба за классический центр пешкой e4. Ты отдаёшь чёрным полный контроль над e4 и d5 без боя.',
+          'f4': '1.f4 (дебют Бёрда) сразу ослабляет диагональ e1-h4 и королевский фланг, не решая центральных задач так же надёжно, как 1.e4.',
+          'Nc3': '1.Nc3 без центральных пешек не давит на центр и позволяет чёрным спокойно выбрать любую схему — от e5 до d5 или g6.'
+        },
+        fallbackBad: 'Слабо для старта: ход не захватывает центр и не создаёт реального давления. В начале партии приоритет — центр и быстрое развитие.',
+        idea: 'Сыграй центральной пешкой на e4, чтобы забрать пространство и открыть диагональ слону.',
+        reply: {
+          san: 'd6',
+          text: 'Чёрные играют 1...d6 — база защиты Пирца. Они не спорят за центр сразу, а готовят фианкетто слона на g7 и удар по твоему центру позже.'
+        }
+      },
+      {
+        stepLabel: '2/4',
+        best: {
+          san: 'd4',
+          verdict: 'Точно · Мощный пешечный центр',
+          text: '2.d4 вместе с e4 строит классический сильный центр и перекрывает чёрным быстрый контрудар ...e5. Чёрным придётся доказывать, что их фианкетто переживёт этот массив.'
+        },
+        alt: {
+          sans: ['Nf3'],
+          verdict: 'Неплохо · Выжидательно',
+          text: '2.Nf3 развивает фигуру и придерживает d4, но позволяет чёрным сыграть ...g6 и ...Bg7, когда у тебя ещё не закреплён центр пешкой d4.'
+        },
+        badBySan: {
+          'Bc4': '2.Bc4 против ...d6 — ранняя ставка на пункт f7 без закреплённого центра. Чёрные легко закроют диагональ и будут гонять слона темпами.',
+          'Qh5': '2.Qh5?! — детский выпад ферзём. Ферзь на h5 будет попадать под удары коней и пешек, теряя драгоценные темпы развития.',
+          'd3': '2.d3 — слишком робко: ты сам ограничиваешь пешечный центр и отдаёшь инициативу чёрным при их пассивном ходе 1...d6.'
+        },
+        fallbackBad: 'Неудачный ход: не укрепляет центр и не помогает развитию. Против ...d6 белым выгодно ставить мощный центр e4+d4.',
+        idea: 'Поставь вторую центральную пешку на d4, чтобы закрепить центр и не пустить ...e5.',
+        reply: {
+          san: 'Nf6',
+          text: '2...Nf6 — чёрные атакуют пешку e4 и одновременно готовят короткую рокировку. Теперь нужно защитить e4 и развиваться.'
+        }
+      },
+      {
+        stepLabel: '3/4',
+        best: {
+          san: 'Nc3',
+          verdict: 'Сильно · Защита с развитием',
+          text: '3.Nc3 защищает пешку e4 и сразу ставит коня на его естественное поле с давлением на d5. Никакой пассивной защиты пешкой — только развитие в темп.'
+        },
+        alt: {
+          sans: ['f3'],
+          verdict: 'Остро · Заявка на атаку (сэмиш)',
+          text: '3.f3 — агрессивный план (атака Земиша) с идеей g4 и h4, но он требует точного знания тактики и временно открывает короля.'
+        },
+        badBySan: {
+          'Bd3': '3.Bd3 — пассивно: слон закрывает пешку d4 и стоит хуже, чем на c4 или e2, где он не мешает центру и готов к рокировке.',
+          'e5': '3.e5?! — преждевременный толчок: после 3...dxe5 4.dxe5 чёрные просто отходят конём на d5 или g8 и получают цель для подрыва ...c5 / ...f6.',
+          'Be3': '3.Be3 — слон на e3 легко подставляется под темповые ходы чёрных вроде ...Ng4 или ...c5.'
+        },
+        fallbackBad: 'Слабый выбор: ход не решает вопрос с атакой на e4 и не развивает фигуры так же гармонично, как конь на c3.',
+        idea: 'Защити пешку e4 развивающей фигурой — конём на c3.',
+        reply: {
+          san: 'g6',
+          text: '3...g6 — чёрные готовят слона на g7, где он будет давить по большой тёмной диагонали на твой центр и ферзевый фланг.'
+        }
+      },
+      {
+        stepLabel: '4/4',
+        best: {
+          san: 'Nf3',
+          verdict: 'Классика · Гармоничное развитие',
+          text: '4.Nf3 завершает базовый пешечно-фигурный каркас: центр под контролем, оба коня выведены, король готов к рокировке в короткую сторону.'
+        },
+        alt: {
+          sans: ['Be2', 'f4'],
+          verdict: 'По плану · Рабочая схема',
+          text: '4.Be2 или 4.f4 тоже играют в защите Пирца: через Be2 ты делаешь надёжную рокировку, а через f4 (австрийская атака) идёшь в жёсткий штурм.'
+        },
+        badBySan: {
+          'Bg5': '4.Bg5 — связка коня на f6 выглядит активно, но против схемы с ...g6 чёрные часто сами провоцируют ...h6 и ...g5, получая лишнее пространство на королевском.',
+          'h3': '4.h3 — лишний темп без конкретной угрозы. Пока чёрные фианкетируют слона, тебе важнее доразвить фигуры и убрать короля.',
+          'Nb5': '4.Nb5?! — бессмысленный выскок коня с края/центра: чёрные легко прогонят его (...a6) и выиграют темп.'
+        },
+        fallbackBad: 'Неоправданный ход: теряется время на развитие лёгких фигур и подготовку безопасности короля.',
+        idea: 'Выведи второго коня на f3, чтобы укрепить центр и подготовить рокировку.',
+        reply: {
+          san: 'Bg7',
+          text: '4...Bg7 — чёрные закончили фианкетто. Типичный дебютный каркас готов: дальше можно спокойно делать рокировку и выбирать план по позиции.'
+        }
+      }
+    ];
+
+    const boardEl = document.getElementById('board');
+    const boxEl = document.getElementById('analysisBox');
+    const verdictEl = document.getElementById('verdict');
+    const explEl = document.getElementById('explanation');
+    const stepPillEl = document.getElementById('stepPill');
+    const movesStripEl = document.getElementById('movesStrip');
+
+    function pieceSvg(code) {
+      const isWhite = code[0] === 'w';
+      const type = code[1];
+      const fill = isWhite ? '#ffffff' : '#1b2028';
+      const stroke = isWhite ? '#14181f' : '#f8fafc';
+      const sw = 2.2;
+
+      const paths = {
+        P: `
+          <circle cx="22.5" cy="14.5" r="5.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <path d="M15 35c1.5-6 4.5-9 7.5-9s6 3 7.5 9H15z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `,
+        R: `
+          <path d="M13 12h4v4h3.5v-4h4v4H28v-4h4v7l-3 3v13H16V22l-3-3v-7z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <rect x="11.5" y="35" width="22" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `,
+        N: `
+          <path d="M14.5 35c.5-7.5 3.5-12 8.5-15l-2-4 5-2 2.5 4.5c4.5 1.5 7 5.5 6.5 12.5l1 4H14.5z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <circle cx="21.5" cy="18" r="1.4" fill="${stroke}"/>
+          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `,
+        B: `
+          <path d="M22.5 8.5c4.5 5 7 9.5 7 14 0 4.2-2.8 7.5-7 9.5-4.2-2-7-5.3-7-9.5 0-4.5 2.5-9 7-14z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <circle cx="22.5" cy="8" r="2.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `,
+        Q: `
+          <path d="M11 16l5.5 10L22.5 13l6 13L34 16l-2.5 19h-18L11 16z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <circle cx="10.5" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <circle cx="16.5" cy="12" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <circle cx="22.5" cy="10.5" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <circle cx="28.5" cy="12" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <circle cx="34.5" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `,
+        K: `
+          <path d="M22.5 7v7M19 10.5h7" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round"/>
+          <path d="M15 35c-2.5-3.5-3.5-7-2-10.5 1.5-3.5 5-4.5 9.5-3 4.5-1.5 8-.5 9.5 3 1.5 3.5.5 7-2 10.5H15z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
+          <line x1="22.5" y1="21" x2="22.5" y2="35" stroke="${stroke}" stroke-width="2"/>
+          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+        `
+      };
+
+      return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">${paths[type] || ''}</svg>`;
+    }
+
+    function setAnalysis(mode, verdict, text) {
+      boxEl.className = 'analysis-box' + (mode ? ` ${mode}` : '');
+      verdictEl.textContent = verdict;
+      explEl.textContent = text;
+    }
+
+    function updateStepPill() {
+      const cur = plan[whiteMoveIndex];
+      stepPillEl.textContent = cur ? `Ход ${cur.stepLabel}` : 'Готово';
+    }
+
+    function updateMovesStrip() {
+      const h = game.history();
+      if (!h.length) {
+        movesStripEl.innerHTML = '<strong>Нотация:</strong> —';
+        return;
+      }
+      const chunks = [];
+      for (let i = 0; i < h.length; i += 2) {
+        const n = Math.floor(i / 2) + 1;
+        chunks.push(`${n}. ${h[i]}${h[i + 1] ? ' ' + h[i + 1] : ''}`);
+      }
+      movesStripEl.innerHTML = `<strong>Нотация:</strong> ${chunks.join(' · ')}`;
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = '';
+      const pos = game.board();
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const sq = `${files[c]}${8 - r}`;
+          const light = (r + c) % 2 === 0;
+          const el = document.createElement('div');
+          el.className = `sq ${light ? 'light' : 'dark'}`;
+
+          if (lastMove && (lastMove.from === sq || lastMove.to === sq)) {
+            el.classList.add('last-move');
+          }
+          if (selectedSq === sq) {
+            el.classList.add('selected');
+          }
+
+          const cell = pos[r][c];
+          if (legalMap.has(sq)) {
+            el.classList.add(cell ? 'cap' : 'dot');
+          }
+
+          if (c === 0) {
+            const rl = document.createElement('span');
+            rl.className = 'coord-r';
+            rl.textContent = String(8 - r);
+            el.appendChild(rl);
+          }
+          if (r === 7) {
+            const fl = document.createElement('span');
+            fl.className = 'coord-f';
+            fl.textContent = files[c];
+            el.appendChild(fl);
+          }
+
+          if (cell) {
+            el.insertAdjacentHTML('beforeend', pieceSvg(`${cell.color}${cell.type.toUpperCase()}`));
+          }
+
+          el.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            onSquareTap(sq);
+          });
+
+          boardEl.appendChild(el);
+        }
+      }
+    }
+
+    function selectSq(sq) {
+      const piece = game.get(sq);
+      if (!piece || piece.color !== 'w' || game.turn() !== 'w') {
+        selectedSq = null;
+        legalMap.clear();
+        renderBoard();
+        return;
+      }
+      const moves = game.moves({ square: sq, verbose: true });
+      selectedSq = sq;
+      legalMap = new Map(moves.map((m) => [m.to, m]));
+      renderBoard();
+    }
+
+    function handleMove(moveCandidate) {
+      const stage = plan[whiteMoveIndex];
+      if (!stage) return;
+
+      const played = game.move({
+        from: moveCandidate.from,
+        to: moveCandidate.to,
+        promotion: 'q'
+      });
+
+      selectedSq = null;
+      legalMap.clear();
+      if (!played) {
+        renderBoard();
+        return;
+      }
+
+      const san = played.san;
+      const isBest = san === stage.best.san;
+      const isAlt = Array.isArray(stage.alt.sans) && stage.alt.sans.includes(san);
+
+      if (isBest || isAlt) {
+        lastMove = { from: played.from, to: played.to };
+        updateMovesStrip();
+        renderBoard();
+
+        const comment = isBest ? stage.best : stage.alt;
+        setAnalysis('ok', `${comment.verdict} (${san})`, comment.text);
+
+        whiteMoveIndex++;
+        updateStepPill();
+
+        if (whiteMoveIndex >= plan.length) {
+          setAnalysis(
+            'ok',
+            'Дебют разыгран осмысленно',
+            'Ты выстроил здоровый центр и развил фигуры без лишних дыр. Дальше по позиции можно делать рокировку и выбирать план под стиль (атака в центре, фланговый нажим или игра на связках).'
+          );
+          return;
+        }
+
+        botTimer = setTimeout(() => {
+          const rep = game.move(stage.reply.san);
+          if (rep) {
+            lastMove = { from: rep.from, to: rep.to };
+            updateMovesStrip();
+            renderBoard();
+            setAnalysis(
+              '',
+              `Ответ чёрных · ${rep.san}`,
+              `${stage.reply.text} Следующий шаг: ${plan[whiteMoveIndex].idea}`
+            );
+          }
+        }, 420);
+      } else {
+        // Откатываем слабый ход, чтобы игрок мог сразу исправить, но объясняем конкретно почему он слаб
+        game.undo();
+        renderBoard();
+
+        const specific = stage.badBySan && stage.badBySan[san];
+        const reason = specific || stage.fallbackBad;
+        setAnalysis(
+          'bad',
+          `Слабый ход (${san}) — почему не то`,
+          `${reason} Идея хода: ${stage.idea}`
+        );
+      }
+    }
+
+    function onSquareTap(sq) {
+      if (botTimer || game.turn() !== 'w' || whiteMoveIndex >= plan.length) return;
+
+      if (selectedSq && legalMap.has(sq)) {
+        handleMove(legalMap.get(sq));
+        return;
+      }
+
+      if (selectedSq === sq) {
+        selectedSq = null;
+        legalMap.clear();
+        renderBoard();
+        return;
+      }
+
+      selectSq(sq);
+    }
+
+    document.getElementById('ideaBtn').addEventListener('click', () => {
+      if (whiteMoveIndex >= plan.length) {
+        setAnalysis('ok', 'Разбор завершён', 'Можешь нажать «Сначала» и прогнать дебют ещё раз или поэкспериментировать с альтернативными ходами.');
+        return;
+      }
+      const stage = plan[whiteMoveIndex];
+      setAnalysis('warn', `Идея хода ${stage.stepLabel}`, stage.idea);
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      if (botTimer) {
+        clearTimeout(botTimer);
+        botTimer = null;
+      }
+      game.reset();
+      whiteMoveIndex = 0;
+      selectedSq = null;
+      legalMap.clear();
+      lastMove = null;
+      updateStepPill();
+      updateMovesStrip();
+      renderBoard();
+      setAnalysis(
+        '',
+        'Старт позиции',
+        'Чёрные готовы отдать тебе центр в обмен на фианкетто слона на g7 и контрудар по центру позже. Займи центр и развивай фигуры в темп.'
+      );
+    });
+
+    updateStepPill();
+    updateMovesStrip();
+    renderBoard();
+  </script>
+</body>
+</html>
