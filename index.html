@@ -6,32 +6,29 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
   />
-  <title>Pirc Lab — Дебютный разбор</title>
+  <title>Chess.com Style Opening Lab</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"></script>
   <style>
     :root {
-      --bg: #0c0e12;
-      --surface: #141820;
-      --surface-2: #1b212c;
+      --bg: #312e2b;
+      --panel: #262421;
+      --panel-2: #3c3934;
       --border: rgba(255, 255, 255, 0.08);
-      --text: #f3f4f6;
-      --muted: #8b95a5;
-      --accent: #e5a93c;
-      --accent-ink: #111317;
-      --ok-bg: rgba(34, 197, 94, 0.12);
-      --ok-border: rgba(34, 197, 94, 0.35);
-      --ok-text: #86efac;
-      --warn-bg: rgba(234, 179, 8, 0.12);
-      --warn-border: rgba(234, 179, 8, 0.35);
-      --warn-text: #fde047;
-      --bad-bg: rgba(239, 68, 68, 0.13);
-      --bad-border: rgba(239, 68, 68, 0.35);
-      --bad-text: #fca5a5;
-      --sq-light: #e8dec8;
-      --sq-dark: #6b8568;
-      --sq-select: rgba(229, 169, 60, 0.62);
-      --sq-last: rgba(163, 190, 95, 0.45);
+      --text: #ffffff;
+      --muted: #b8b5b0;
+      --green: #81b64c;
+      --green-hover: #8fc458;
+      --green-ink: #ffffff;
+      --good: #96bc4b;
+      --ok: #5c8db8;
+      --inaccuracy: #f0c15c;
+      --mistake: #e69138;
+      --blunder: #ca3431;
+      --sq-light: #ebecd0;
+      --sq-dark: #779556;
+      --sq-sel: rgba(255, 255, 51, 0.52);
+      --sq-last: rgba(155, 199, 0, 0.44);
     }
 
     * {
@@ -42,12 +39,10 @@
     body {
       margin: 0;
       min-height: 100vh;
-      padding: 12px;
-      background:
-        radial-gradient(circle at 50% -10%, rgba(229, 169, 60, 0.09), transparent 55%),
-        var(--bg);
+      padding: 10px;
+      background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       display: flex;
       justify-content: center;
       align-items: flex-start;
@@ -56,65 +51,66 @@
     .app {
       width: 100%;
       max-width: 440px;
-      background: var(--surface);
+      background: var(--panel);
+      border-radius: 10px;
+      padding: 12px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
       border: 1px solid var(--border);
-      border-radius: 20px;
-      padding: 14px;
-      box-shadow: 0 24px 50px rgba(0, 0, 0, 0.55);
     }
 
-    .header {
+    .top {
       display: flex;
+      align-items: center;
       justify-content: space-between;
-      align-items: flex-start;
-      gap: 10px;
-      margin-bottom: 12px;
+      gap: 8px;
+      margin-bottom: 10px;
     }
 
-    .eyebrow {
-      font-size: 11px;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pawn-icon {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .title {
+      font-size: 16px;
       font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--accent);
-      margin-bottom: 3px;
+      line-height: 1.15;
     }
 
-    h1 {
-      margin: 0;
-      font-size: 19px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-    }
-
-    .sub {
-      margin-top: 2px;
+    .subtitle {
       font-size: 12px;
       color: var(--muted);
+      margin-top: 2px;
     }
 
-    .step-pill {
-      padding: 5px 10px;
-      border-radius: 999px;
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      font-size: 12px;
-      font-weight: 700;
+    .mode-select {
+      background: var(--panel-2);
       color: var(--text);
-      white-space: nowrap;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      outline: none;
     }
 
-    .board-frame {
-      position: relative;
+    .board-wrap {
       width: 100%;
       aspect-ratio: 1 / 1;
-      border-radius: 12px;
+      border-radius: 4px;
       overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.1);
       touch-action: none;
       user-select: none;
       -webkit-user-select: none;
-      margin-bottom: 12px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      margin-bottom: 10px;
     }
 
     .board {
@@ -136,7 +132,7 @@
     .sq.light { background: var(--sq-light); }
     .sq.dark { background: var(--sq-dark); }
 
-    .sq.last-move::after {
+    .sq.last::after {
       content: "";
       position: absolute;
       inset: 0;
@@ -144,21 +140,21 @@
       pointer-events: none;
     }
 
-    .sq.selected::after {
+    .sq.sel::after {
       content: "";
       position: absolute;
       inset: 0;
-      background: var(--sq-select);
+      background: var(--sq-sel);
       pointer-events: none;
     }
 
     .sq.dot::before {
       content: "";
       position: absolute;
-      width: 27%;
-      height: 27%;
+      width: 28%;
+      height: 28%;
       border-radius: 50%;
-      background: rgba(15, 23, 42, 0.32);
+      background: rgba(0, 0, 0, 0.24);
       z-index: 2;
       pointer-events: none;
     }
@@ -166,556 +162,627 @@
     .sq.cap::before {
       content: "";
       position: absolute;
-      inset: 8%;
+      inset: 7%;
       border-radius: 50%;
-      border: 3.5px solid rgba(15, 23, 42, 0.38);
+      border: 4px solid rgba(0, 0, 0, 0.28);
       z-index: 2;
       pointer-events: none;
     }
 
-    .coord-r,
-    .coord-f {
+    .coord {
       position: absolute;
       font-size: 10px;
       font-weight: 700;
       line-height: 1;
-      pointer-events: none;
       z-index: 3;
+      pointer-events: none;
     }
 
-    .coord-r { top: 3px; left: 4px; }
-    .coord-f { bottom: 3px; right: 4px; }
-
-    .sq.light .coord-r,
-    .sq.light .coord-f { color: var(--sq-dark); }
-    .sq.dark .sq.dark .coord-r,
-    .sq.dark .coord-r,
-    .sq.dark .coord-f { color: var(--sq-light); }
+    .coord.r { top: 2px; left: 3px; }
+    .coord.f { bottom: 2px; right: 3px; }
+    .sq.light .coord { color: var(--sq-dark); }
+    .sq.dark .coord { color: var(--sq-light); }
 
     .piece {
-      width: 86%;
-      height: 86%;
+      width: 88%;
+      height: 88%;
       position: relative;
       z-index: 4;
       pointer-events: none;
-      filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.3));
+      filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.28));
     }
 
-    .analysis-box {
-      background: var(--surface-2);
-      border: 1px solid var(--border);
-      border-left: 3px solid var(--accent);
-      border-radius: 14px;
-      padding: 12px 13px;
-      margin-bottom: 12px;
-      transition: background 0.15s ease, border-color 0.15s ease;
+    .coach {
+      background: var(--panel-2);
+      border-radius: 8px;
+      padding: 10px 12px;
+      border-left: 4px solid var(--green);
+      margin-bottom: 10px;
     }
 
-    .analysis-box.ok {
-      background: var(--ok-bg);
-      border-color: var(--ok-border);
-      border-left-color: #22c55e;
+    .coach.best { border-left-color: var(--good); }
+    .coach.book { border-left-color: var(--ok); }
+    .coach.inacc { border-left-color: var(--inaccuracy); }
+    .coach.mistake { border-left-color: var(--mistake); }
+    .coach.blunder { border-left-color: var(--blunder); }
+
+    .coach-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
     }
 
-    .analysis-box.warn {
-      background: var(--warn-bg);
-      border-color: var(--warn-border);
-      border-left-color: #eab308;
-    }
-
-    .analysis-box.bad {
-      background: var(--bad-bg);
-      border-color: var(--bad-border);
-      border-left-color: #ef4444;
-    }
-
-    .verdict {
-      font-size: 12px;
+    .tag-pill {
+      font-size: 11px;
       font-weight: 800;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 4px;
-      color: var(--accent);
-    }
-
-    .analysis-box.ok .verdict { color: var(--ok-text); }
-    .analysis-box.warn .verdict { color: var(--warn-text); }
-    .analysis-box.bad .verdict { color: var(--bad-text); }
-
-    .explanation {
-      font-size: 13.5px;
-      line-height: 1.45;
+      letter-spacing: 0.04em;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
       color: var(--text);
     }
 
-    .controls {
+    .tag-pill.best { background: rgba(150, 188, 75, 0.22); color: #b7dc66; }
+    .tag-pill.book { background: rgba(92, 141, 184, 0.25); color: #9bc5ea; }
+    .tag-pill.inacc { background: rgba(240, 193, 92, 0.22); color: #f7d37e; }
+    .tag-pill.mistake { background: rgba(230, 145, 56, 0.22); color: #f3ae63; }
+    .tag-pill.blunder { background: rgba(202, 52, 49, 0.25); color: #f27b78; }
+
+    .eval-txt {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .coach-text {
+      font-size: 13.5px;
+      line-height: 1.42;
+      color: var(--text);
+    }
+
+    .actions {
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 7px;
+      margin-bottom: 10px;
     }
 
     button {
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 11px 12px;
-      font-size: 13.5px;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 8px;
+      font-size: 13px;
       font-weight: 700;
       cursor: pointer;
-      transition: transform 0.08s ease, opacity 0.15s ease;
+      color: var(--text);
+      background: var(--panel-2);
     }
 
     button:active { transform: scale(0.98); }
 
-    .btn-secondary {
-      background: var(--surface-2);
-      color: var(--text);
+    .btn-green {
+      background: var(--green);
+      color: var(--green-ink);
+      box-shadow: 0 3px 0 #5d8732;
     }
 
-    .btn-primary {
-      background: var(--accent);
-      color: var(--accent-ink);
-      border-color: transparent;
-    }
+    .btn-green:hover { background: var(--green-hover); }
 
-    .moves-strip {
-      margin-top: 12px;
-      padding: 10px 12px;
-      border-radius: 12px;
-      background: rgba(255, 255, 255, 0.025);
-      border: 1px solid var(--border);
+    .pgn-box {
+      background: #1f1d1a;
+      border-radius: 6px;
+      padding: 8px 10px;
       font-size: 12.5px;
       color: var(--muted);
-      line-height: 1.5;
+      line-height: 1.45;
       word-break: break-word;
     }
 
-    .moves-strip strong {
+    .pgn-box b {
       color: var(--text);
-      font-weight: 600;
     }
   </style>
 </head>
 <body>
   <div class="app">
-    <div class="header">
-      <div>
-        <div class="eyebrow">Дебютный разбор · Белые</div>
-        <h1>Против защиты Пирца</h1>
-        <div class="sub" id="playerSub">Разбор каждого хода без воды</div>
+    <div class="top">
+      <div class="brand">
+        <svg class="pawn-icon" viewBox="0 0 45 45" aria-hidden="true">
+          <circle cx="22.5" cy="14" r="5.5" fill="#ebecd0" stroke="#262421" stroke-width="2"/>
+          <path d="M14.5 35c1.5-6.2 4.8-9.2 8-9.2s6.5 3 8 9.2H14.5z" fill="#ebecd0" stroke="#262421" stroke-width="2" stroke-linejoin="round"/>
+          <rect x="11.5" y="35" width="22" height="4.2" rx="2" fill="#81b64c" stroke="#262421" stroke-width="1.8"/>
+        </svg>
+        <div>
+          <div class="title">Разбор дебюта</div>
+          <div class="subtitle" id="subLine">Играешь белыми · Умный разбор ходов</div>
+        </div>
       </div>
-      <div class="step-pill" id="stepPill">Ход 1/4</div>
+
+      <select class="mode-select" id="lineSelect" aria-label="Выбор линии">
+        <option value="pirc_main">Против Пирца (центр)</option>
+        <option value="pirc_austrian">Австрийская (f4)</option>
+        <option value="pirc_150">Атака 150 (Be3/Qd2)</option>
+      </select>
     </div>
 
-    <div class="board-frame">
+    <div class="board-wrap">
       <div class="board" id="board"></div>
     </div>
 
-    <div class="analysis-box" id="analysisBox">
-      <div class="verdict" id="verdict">Старт позиции</div>
-      <div class="explanation" id="explanation">
-        Чёрные готовы отдать тебе центр в обмен на фианкетто слона на g7 и контрудар по центру позже. Займи центр и развивай фигуры в темп.
+    <div class="coach book" id="coachBox">
+      <div class="coach-head">
+        <span class="tag-pill book" id="tagPill">Дебют</span>
+        <span class="eval-txt" id="evalTxt">0.0</span>
+      </div>
+      <div class="coach-text" id="coachText">
+        Старт. В защите Пирца чёрные отдают центр и ставят фианкетто слона на g7, надеясь ударить по центру позже. Займи центр и развивай фигуры в темп.
       </div>
     </div>
 
-    <div class="controls">
-      <button type="button" class="btn-secondary" id="ideaBtn">Идея хода</button>
-      <button type="button" class="btn-primary" id="resetBtn">Сначала</button>
+    <div class="actions">
+      <button type="button" id="takebackBtn">Назад</button>
+      <button type="button" id="tipBtn">Подсказка</button>
+      <button type="button" class="btn-green" id="newBtn">Новая</button>
     </div>
 
-    <div class="moves-strip" id="movesStrip"><strong>Нотация:</strong> —</div>
+    <div class="pgn-box" id="pgnBox"><b>Ходы:</b> —</div>
   </div>
 
   <script>
-    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-    if (tg) {
-      tg.ready();
-      tg.expand();
-      if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
-      if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#141820');
-      if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#0c0e12');
-
-      const user = tg.initDataUnsafe && tg.initDataUnsafe.user;
-      if (user && user.first_name) {
-        document.getElementById('playerSub').textContent =
-          `${user.first_name} · Разбор смысла ходов и ошибок`;
-      }
-    }
-
-    const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-    const game = new Chess();
-
-    let selectedSq = null;
-    let legalMap = new Map();
-    let lastMove = null;
-    let botTimer = null;
-    let whiteMoveIndex = 0; // 0..3 (всего 4 хода белых в разборе)
-
-    // Сценарии для каждого из 4 ходов белых:
-    // best: основной ход с подробным разбором
-    // alt: рабочая/допустимая альтернатива (не ошибка, но не главный план)
-    // bad: разбор конкретных плохих/нелогичных ходов + общий разбор почему ход слаб
-    // idea: краткая подсказка-идея без спойлера в лоб (или с акцентом на смысл)
-    const plan = [
-      {
-        stepLabel: '1/4',
-        best: {
-          san: 'e4',
-          verdict: 'Отлично · Захват центра',
-          text: '1.e4 — самый прямой способ сразу забрать центр, открыть линии для ферзя и белопольного слона и не дать чёрным спокойно выстроить скромный сетап.'
-        },
-        alt: {
-          sans: ['d4', 'Nf3'],
-          verdict: 'Нормально · Гибкий старт',
-          text: 'Тоже рабочий старт: через d4 или Nf3 ты сохраняешь гибкость, но 1.e4 сразу провоцирует чёрных на конкретные решения по центру и королевскому флангу.'
-        },
-        badBySan: {
-          'c4': '1.c4 — это английское начало, а не борьба за классический центр пешкой e4. Ты отдаёшь чёрным полный контроль над e4 и d5 без боя.',
-          'f4': '1.f4 (дебют Бёрда) сразу ослабляет диагональ e1-h4 и королевский фланг, не решая центральных задач так же надёжно, как 1.e4.',
-          'Nc3': '1.Nc3 без центральных пешек не давит на центр и позволяет чёрным спокойно выбрать любую схему — от e5 до d5 или g6.'
-        },
-        fallbackBad: 'Слабо для старта: ход не захватывает центр и не создаёт реального давления. В начале партии приоритет — центр и быстрое развитие.',
-        idea: 'Сыграй центральной пешкой на e4, чтобы забрать пространство и открыть диагональ слону.',
-        reply: {
-          san: 'd6',
-          text: 'Чёрные играют 1...d6 — база защиты Пирца. Они не спорят за центр сразу, а готовят фианкетто слона на g7 и удар по твоему центру позже.'
-        }
-      },
-      {
-        stepLabel: '2/4',
-        best: {
-          san: 'd4',
-          verdict: 'Точно · Мощный пешечный центр',
-          text: '2.d4 вместе с e4 строит классический сильный центр и перекрывает чёрным быстрый контрудар ...e5. Чёрным придётся доказывать, что их фианкетто переживёт этот массив.'
-        },
-        alt: {
-          sans: ['Nf3'],
-          verdict: 'Неплохо · Выжидательно',
-          text: '2.Nf3 развивает фигуру и придерживает d4, но позволяет чёрным сыграть ...g6 и ...Bg7, когда у тебя ещё не закреплён центр пешкой d4.'
-        },
-        badBySan: {
-          'Bc4': '2.Bc4 против ...d6 — ранняя ставка на пункт f7 без закреплённого центра. Чёрные легко закроют диагональ и будут гонять слона темпами.',
-          'Qh5': '2.Qh5?! — детский выпад ферзём. Ферзь на h5 будет попадать под удары коней и пешек, теряя драгоценные темпы развития.',
-          'd3': '2.d3 — слишком робко: ты сам ограничиваешь пешечный центр и отдаёшь инициативу чёрным при их пассивном ходе 1...d6.'
-        },
-        fallbackBad: 'Неудачный ход: не укрепляет центр и не помогает развитию. Против ...d6 белым выгодно ставить мощный центр e4+d4.',
-        idea: 'Поставь вторую центральную пешку на d4, чтобы закрепить центр и не пустить ...e5.',
-        reply: {
-          san: 'Nf6',
-          text: '2...Nf6 — чёрные атакуют пешку e4 и одновременно готовят короткую рокировку. Теперь нужно защитить e4 и развиваться.'
-        }
-      },
-      {
-        stepLabel: '3/4',
-        best: {
-          san: 'Nc3',
-          verdict: 'Сильно · Защита с развитием',
-          text: '3.Nc3 защищает пешку e4 и сразу ставит коня на его естественное поле с давлением на d5. Никакой пассивной защиты пешкой — только развитие в темп.'
-        },
-        alt: {
-          sans: ['f3'],
-          verdict: 'Остро · Заявка на атаку (сэмиш)',
-          text: '3.f3 — агрессивный план (атака Земиша) с идеей g4 и h4, но он требует точного знания тактики и временно открывает короля.'
-        },
-        badBySan: {
-          'Bd3': '3.Bd3 — пассивно: слон закрывает пешку d4 и стоит хуже, чем на c4 или e2, где он не мешает центру и готов к рокировке.',
-          'e5': '3.e5?! — преждевременный толчок: после 3...dxe5 4.dxe5 чёрные просто отходят конём на d5 или g8 и получают цель для подрыва ...c5 / ...f6.',
-          'Be3': '3.Be3 — слон на e3 легко подставляется под темповые ходы чёрных вроде ...Ng4 или ...c5.'
-        },
-        fallbackBad: 'Слабый выбор: ход не решает вопрос с атакой на e4 и не развивает фигуры так же гармонично, как конь на c3.',
-        idea: 'Защити пешку e4 развивающей фигурой — конём на c3.',
-        reply: {
-          san: 'g6',
-          text: '3...g6 — чёрные готовят слона на g7, где он будет давить по большой тёмной диагонали на твой центр и ферзевый фланг.'
-        }
-      },
-      {
-        stepLabel: '4/4',
-        best: {
-          san: 'Nf3',
-          verdict: 'Классика · Гармоничное развитие',
-          text: '4.Nf3 завершает базовый пешечно-фигурный каркас: центр под контролем, оба коня выведены, король готов к рокировке в короткую сторону.'
-        },
-        alt: {
-          sans: ['Be2', 'f4'],
-          verdict: 'По плану · Рабочая схема',
-          text: '4.Be2 или 4.f4 тоже играют в защите Пирца: через Be2 ты делаешь надёжную рокировку, а через f4 (австрийская атака) идёшь в жёсткий штурм.'
-        },
-        badBySan: {
-          'Bg5': '4.Bg5 — связка коня на f6 выглядит активно, но против схемы с ...g6 чёрные часто сами провоцируют ...h6 и ...g5, получая лишнее пространство на королевском.',
-          'h3': '4.h3 — лишний темп без конкретной угрозы. Пока чёрные фианкетируют слона, тебе важнее доразвить фигуры и убрать короля.',
-          'Nb5': '4.Nb5?! — бессмысленный выскок коня с края/центра: чёрные легко прогонят его (...a6) и выиграют темп.'
-        },
-        fallbackBad: 'Неоправданный ход: теряется время на развитие лёгких фигур и подготовку безопасности короля.',
-        idea: 'Выведи второго коня на f3, чтобы укрепить центр и подготовить рокировку.',
-        reply: {
-          san: 'Bg7',
-          text: '4...Bg7 — чёрные закончили фианкетто. Типичный дебютный каркас готов: дальше можно спокойно делать рокировку и выбирать план по позиции.'
+    (function () {
+      const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      if (tg) {
+        tg.ready();
+        tg.expand();
+        if (typeof tg.disableVerticalSwipes === 'function') tg.disableVerticalSwipes();
+        if (typeof tg.setHeaderColor === 'function') tg.setHeaderColor('#262421');
+        if (typeof tg.setBackgroundColor === 'function') tg.setBackgroundColor('#312e2b');
+        const u = tg.initDataUnsafe && tg.initDataUnsafe.user;
+        if (u && u.first_name) {
+          document.getElementById('subLine').textContent = `${u.first_name} · Белые · Разбор идей и ошибок`;
         }
       }
-    ];
 
-    const boardEl = document.getElementById('board');
-    const boxEl = document.getElementById('analysisBox');
-    const verdictEl = document.getElementById('verdict');
-    const explEl = document.getElementById('explanation');
-    const stepPillEl = document.getElementById('stepPill');
-    const movesStripEl = document.getElementById('movesStrip');
+      const files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+      const game = new Chess();
 
-    function pieceSvg(code) {
-      const isWhite = code[0] === 'w';
-      const type = code[1];
-      const fill = isWhite ? '#ffffff' : '#1b2028';
-      const stroke = isWhite ? '#14181f' : '#f8fafc';
-      const sw = 2.2;
+      let selected = null;
+      let legalMoves = new Map();
+      let lastMove = null;
+      let botTimer = null;
 
-      const paths = {
-        P: `
-          <circle cx="22.5" cy="14.5" r="5.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-          <path d="M15 35c1.5-6 4.5-9 7.5-9s6 3 7.5 9H15z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-        `,
-        R: `
-          <path d="M13 12h4v4h3.5v-4h4v4H28v-4h4v7l-3 3v13H16V22l-3-3v-7z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-          <rect x="11.5" y="35" width="22" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-        `,
-        N: `
-          <path d="M14.5 35c.5-7.5 3.5-12 8.5-15l-2-4 5-2 2.5 4.5c4.5 1.5 7 5.5 6.5 12.5l1 4H14.5z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-          <circle cx="21.5" cy="18" r="1.4" fill="${stroke}"/>
-          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-        `,
-        B: `
-          <path d="M22.5 8.5c4.5 5 7 9.5 7 14 0 4.2-2.8 7.5-7 9.5-4.2-2-7-5.3-7-9.5 0-4.5 2.5-9 7-14z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-          <circle cx="22.5" cy="8" r="2.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-        `,
-        Q: `
-          <path d="M11 16l5.5 10L22.5 13l6 13L34 16l-2.5 19h-18L11 16z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-          <circle cx="10.5" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-          <circle cx="16.5" cy="12" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-          <circle cx="22.5" cy="10.5" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-          <circle cx="28.5" cy="12" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-          <circle cx="34.5" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-        `,
-        K: `
-          <path d="M22.5 7v7M19 10.5h7" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round"/>
-          <path d="M15 35c-2.5-3.5-3.5-7-2-10.5 1.5-3.5 5-4.5 9.5-3 4.5-1.5 8-.5 9.5 3 1.5 3.5.5 7-2 10.5H15z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/>
-          <line x1="22.5" y1="21" x2="22.5" y2="35" stroke="${stroke}" stroke-width="2"/>
-          <rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
-        `
+      // Линии ответов чёрных по префиксу истории ходов (SAN)
+      const lines = {
+        pirc_main: {
+          startText: 'Старт. Против защиты Пирца белым выгодно занять центр, не давать чёрным лёгких контрударов и спокойно развить фигуры.',
+          preferred: ['e4', 'd4', 'Nc3', 'Nf3', 'Be2', 'O-O'],
+          replies: {
+            'e4': 'd6',
+            'e4,d6,d4': 'Nf6',
+            'e4,d6,d4,Nf6,Nc3': 'g6',
+            'e4,d6,d4,Nf6,Nc3,g6,Nf3': 'Bg7',
+            'e4,d6,d4,Nf6,Nc3,g6,Nf3,Bg7,Be2': 'O-O',
+            'e4,d6,d4,Nf6,Nc3,g6,Nf3,Bg7,Be2,O-O,O-O': 'c6',
+            // Если игрок пошёл 1.d4
+            'd4': 'g6',
+            'd4,g6,e4': 'Bg7',
+            'd4,g6,e4,Bg7,Nc3': 'd6',
+            'd4,g6,e4,Bg7,Nc3,d6,Nf3': 'Nf6'
+          }
+        },
+        pirc_austrian: {
+          startText: 'Австрийская схема: ставишь пехотный кулак e4+d4+f4 и давишь на центр и королевский фланг, но важно следить за полями вокруг короля.',
+          preferred: ['e4', 'd4', 'Nc3', 'f4', 'Nf3', 'Bd3'],
+          replies: {
+            'e4': 'd6',
+            'e4,d6,d4': 'Nf6',
+            'e4,d6,d4,Nf6,Nc3': 'g6',
+            'e4,d6,d4,Nf6,Nc3,g6,f4': 'Bg7',
+            'e4,d6,d4,Nf6,Nc3,g6,f4,Bg7,Nf3': 'O-O',
+            'e4,d6,d4,Nf6,Nc3,g6,f4,Bg7,Nf3,O-O,Bd3': 'c5'
+          }
+        },
+        pirc_150: {
+          startText: 'Атака 150: надёжная расстановка со слоном на e3, ферзём на d2 и длинной рокировкой (O-O-O) под штурм на королевском фланге.',
+          preferred: ['e4', 'd4', 'Nc3', 'Be3', 'Qd2', 'Nf3'],
+          replies: {
+            'e4': 'd6',
+            'e4,d6,d4': 'Nf6',
+            'e4,d6,d4,Nf6,Nc3': 'g6',
+            'e4,d6,d4,Nf6,Nc3,g6,Be3': 'Bg7',
+            'e4,d6,d4,Nf6,Nc3,g6,Be3,Bg7,Qd2': 'O-O',
+            'e4,d6,d4,Nf6,Nc3,g6,Be3,Bg7,Qd2,O-O,Nf3': 'c6'
+          }
+        }
       };
 
-      return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">${paths[type] || ''}</svg>`;
-    }
+      const boardEl = document.getElementById('board');
+      const coachBox = document.getElementById('coachBox');
+      const tagPill = document.getElementById('tagPill');
+      const evalTxt = document.getElementById('evalTxt');
+      const coachText = document.getElementById('coachText');
+      const pgnBox = document.getElementById('pgnBox');
+      const lineSelect = document.getElementById('lineSelect');
 
-    function setAnalysis(mode, verdict, text) {
-      boxEl.className = 'analysis-box' + (mode ? ` ${mode}` : '');
-      verdictEl.textContent = verdict;
-      explEl.textContent = text;
-    }
+      function pieceSvg(code) {
+        const w = code[0] === 'w';
+        const t = code[1];
+        const fill = w ? '#ffffff' : '#24221f';
+        const stroke = w ? '#1c1a17' : '#f4f3ef';
+        const sw = 2.1;
 
-    function updateStepPill() {
-      const cur = plan[whiteMoveIndex];
-      stepPillEl.textContent = cur ? `Ход ${cur.stepLabel}` : 'Готово';
-    }
+        const map = {
+          P: `<circle cx="22.5" cy="14.5" r="5.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><path d="M15 35c1.5-6 4.5-9 7.5-9s6 3 7.5 9H15z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
+          R: `<path d="M13 12h4v4h3.5v-4h4v4H28v-4h4v7l-3 3v13H16V22l-3-3v-7z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><rect x="11.5" y="35" width="22" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
+          N: `<path d="M14.5 35c.5-7.5 3.5-12 8.5-15l-2-4 5-2 2.5 4.5c4.5 1.5 7 5.5 6.5 12.5l1 4H14.5z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><circle cx="21.5" cy="18" r="1.4" fill="${stroke}"/><rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
+          B: `<path d="M22.5 8.5c4.5 5 7 9.5 7 14 0 4.2-2.8 7.5-7 9.5-4.2-2-7-5.3-7-9.5 0-4.5 2.5-9 7-14z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><circle cx="22.5" cy="8" r="2.2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
+          Q: `<path d="M11 16l5.5 10L22.5 13l6 13L34 16l-2.5 19h-18L11 16z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><circle cx="10.5" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><circle cx="16.5" cy="12" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><circle cx="22.5" cy="10.5" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><circle cx="28.5" cy="12" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><circle cx="34.5" cy="14" r="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/><rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`,
+          K: `<path d="M22.5 7v7M19 10.5h7" stroke="${stroke}" stroke-width="2.6" stroke-linecap="round"/><path d="M15 35c-2.5-3.5-3.5-7-2-10.5 1.5-3.5 5-4.5 9.5-3 4.5-1.5 8-.5 9.5 3 1.5 3.5.5 7-2 10.5H15z" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round"/><line x1="22.5" y1="21" x2="22.5" y2="35" stroke="${stroke}" stroke-width="2"/><rect x="12" y="35" width="21" height="4" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`
+        };
 
-    function updateMovesStrip() {
-      const h = game.history();
-      if (!h.length) {
-        movesStripEl.innerHTML = '<strong>Нотация:</strong> —';
-        return;
+        return `<svg class="piece" viewBox="0 0 45 45" aria-hidden="true">${map[t] || ''}</svg>`;
       }
-      const chunks = [];
-      for (let i = 0; i < h.length; i += 2) {
-        const n = Math.floor(i / 2) + 1;
-        chunks.push(`${n}. ${h[i]}${h[i + 1] ? ' ' + h[i + 1] : ''}`);
+
+      function setCoach(type, label, evalStr, msg) {
+        coachBox.className = `coach ${type}`;
+        tagPill.className = `tag-pill ${type}`;
+        tagPill.textContent = label;
+        evalTxt.textContent = evalStr;
+        coachText.textContent = msg;
       }
-      movesStripEl.innerHTML = `<strong>Нотация:</strong> ${chunks.join(' · ')}`;
-    }
 
-    function renderBoard() {
-      boardEl.innerHTML = '';
-      const pos = game.board();
+      function updatePgn() {
+        const h = game.history();
+        if (!h.length) {
+          pgnBox.innerHTML = '<b>Ходы:</b> —';
+          return;
+        }
+        const out = [];
+        for (let i = 0; i < h.length; i += 2) {
+          out.push(`<b>${Math.floor(i / 2) + 1}.</b> ${h[i]}${h[i + 1] ? ' ' + h[i + 1] : ''}`);
+        }
+        pgnBox.innerHTML = '<b>Ходы:</b> ' + out.join(' ');
+      }
 
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          const sq = `${files[c]}${8 - r}`;
-          const light = (r + c) % 2 === 0;
-          const el = document.createElement('div');
-          el.className = `sq ${light ? 'light' : 'dark'}`;
+      // Умный позиционный разбор хода белых (не сводится к "не та буква в массиве")
+      function evaluateWhiteMove(moveObj, prevHist) {
+        const san = moveObj.san;
+        const moveNum = Math.floor(prevHist.length / 2) + 1;
+        const activeLine = lines[lineSelect.value] || lines.pirc_main;
+        const idealForMove = activeLine.preferred[moveNum - 1];
 
-          if (lastMove && (lastMove.from === sq || lastMove.to === sq)) {
-            el.classList.add('last-move');
+        // Явные грубые/нелогичные дебютные ошибки
+        if (san === 'Qh5' || san === 'Qf3' || san === 'Qg4') {
+          return {
+            type: 'blunder',
+            label: 'Грубо',
+            evalStr: '-0.8',
+            text: `${san} — ранний выход ферзя в дебюте. Чёрные будут атаковать ферзя пешками и конями, выигрывая темпы для своего развития.`
+          };
+        }
+
+        if (san === 'a3' || san === 'a4' || san === 'h3' || san === 'h4') {
+          if (moveNum <= 3) {
+            return {
+              type: 'mistake',
+              label: 'Потеря темпа',
+              evalStr: '+0.1',
+              text: `${san} на старте тратит время на край доски, пока центр ещё не закреплён и лёгкие фигуры не в игре.`
+            };
           }
-          if (selectedSq === sq) {
-            el.classList.add('selected');
-          }
+          return {
+            type: 'inacc',
+            label: 'Неточно',
+            evalStr: '+0.3',
+            text: `${san} — профилактика или задел на фланг, но сейчас важнее доразвить фигуры и убрать короля.`
+          };
+        }
 
-          const cell = pos[r][c];
-          if (legalMap.has(sq)) {
-            el.classList.add(cell ? 'cap' : 'dot');
+        if (moveNum === 1) {
+          if (san === 'e4') {
+            return {
+              type: 'best',
+              label: 'Лучший',
+              evalStr: '+0.4',
+              text: '1.e4 — классический захват центра, открывает линии для слона f1 и ферзя и сразу заставляет чёрных определять план.'
+            };
           }
-
-          if (c === 0) {
-            const rl = document.createElement('span');
-            rl.className = 'coord-r';
-            rl.textContent = String(8 - r);
-            el.appendChild(rl);
+          if (san === 'd4') {
+            return {
+              type: 'book',
+              label: 'Теория',
+              evalStr: '+0.3',
+              text: '1.d4 — надёжный центральный старт с сохранением гибкости: легко перейти и в классический центр, и в схемы с Nf3 / c4.'
+            };
           }
-          if (r === 7) {
-            const fl = document.createElement('span');
-            fl.className = 'coord-f';
-            fl.textContent = files[c];
-            el.appendChild(fl);
+          if (san === 'Nf3') {
+            return {
+              type: 'book',
+              label: 'Гибко',
+              evalStr: '+0.3',
+              text: '1.Nf3 — выводит фигуру и не раскрывает карты по центру раньше времени, оставляя выбор за тобой.'
+            };
           }
+          return {
+            type: 'inacc',
+            label: 'Неточно',
+            evalStr: '+0.1',
+            text: `${san} — не самый прямой способ побороться за центр на 1-м ходу. Центральные пешки (e4/d4) или Nf3 обычно практичнее.`
+          };
+        }
 
-          if (cell) {
-            el.insertAdjacentHTML('beforeend', pieceSvg(`${cell.color}${cell.type.toUpperCase()}`));
+        if (moveNum === 2) {
+          if (san === 'd4' && prevHist.includes('e4')) {
+            return {
+              type: 'best',
+              label: 'Лучший',
+              evalStr: '+0.6',
+              text: '2.d4 строит сильный пешечный центр e4+d4, ограничивает контригру чёрных в центре и даёт простор фигурам.'
+            };
           }
+          if (san === 'e4' && prevHist.includes('d4')) {
+            return {
+              type: 'best',
+              label: 'Отлично',
+              evalStr: '+0.5',
+              text: '2.e4 превращает позицию в мощный центр e4+d4. Теперь важно аккуратно удержать его и доразвить лёгкие фигуры.'
+            };
+          }
+          if (san === 'Nf3' || san === 'Nc3') {
+            return {
+              type: 'book',
+              label: 'По плану',
+              evalStr: '+0.4',
+              text: `${san} развивает коня на естественное поле с давлением на центр. Главное — не затянуть с укреплением центра.`
+            };
+          }
+          if (san === 'd3') {
+            return {
+              type: 'inacc',
+              label: 'Пассивно',
+              evalStr: '+0.2',
+              text: '2.d3 сдерживает собственный центр и даёт чёрным лишний комфорт. Против схем Пирца центр чаще выгоднее ставить смелее.'
+            };
+          }
+        }
 
-          el.addEventListener('pointerdown', (e) => {
-            e.preventDefault();
-            onSquareTap(sq);
-          });
+        if (moveNum === 3) {
+          if ((san === 'Nc3' || san === 'Nf3') && moveObj.piece === 'n') {
+            return {
+              type: 'best',
+              label: 'Сильно',
+              evalStr: '+0.6',
+              text: `${san} выводит коня в центр/под центр, защищает пешку e4 (если нужно) и ускоряет подготовку рокировки.`
+            };
+          }
+          if (san === 'e5') {
+            return {
+              type: 'inacc',
+              label: 'Опасно',
+              evalStr: '+0.2',
+              text: '3.e5 — резкий толчок: конь чёрных уходит, а центр может стать целью для подрывов ...c5 или ...f6. Требует точного расчёта.'
+            };
+          }
+          if (san === 'Bd3') {
+            return {
+              type: 'inacc',
+              label: 'Скромно',
+              evalStr: '+0.3',
+              text: '3.Bd3 перекрывает пешку d4 и стоит не так гибко, как слон на c4, e2 или e3 при открытом центре.'
+            };
+          }
+        }
 
-          boardEl.appendChild(el);
+        // Общая логика для дальнейших ходов дебюта
+        if (san === 'O-O' || san === 'O-O-O') {
+          return {
+            type: 'best',
+            label: 'Безопасность',
+            evalStr: '+0.6',
+            text: `${san} прячет короля в укрытие и подключает ладью к игре — в дебюте это почти всегда сильный практический шаг.`
+          };
+        }
+
+        if (san === idealForMove) {
+          return {
+            type: 'best',
+            label: 'По плану',
+            evalStr: '+0.5',
+            text: `${san} отлично вписывается в выбранный план: развивает/координирует фигуры и сохраняет инициативу.`
+          };
+        }
+
+        if (moveObj.piece === 'n' || moveObj.piece === 'b') {
+          return {
+            type: 'book',
+            label: 'Развитие',
+            evalStr: '+0.4',
+            text: `${san} вводит лёгкую фигуру в игру. Смотри, не перекрывает ли она другие фигуры и не попадает ли под темпы.`
+          };
+        }
+
+        return {
+          type: 'inacc',
+          label: 'Проверь план',
+          evalStr: '+0.3',
+          text: `${san} — допустимый по правилам ход, но оцените, помогает ли он развитию фигур и контролю центра лучше, чем вывод коня/слона или рокировка.`
+        };
+      }
+
+      function pickBlackReply(historyArr) {
+        const activeLine = lines[lineSelect.value] || lines.pirc_main;
+        const key = historyArr.join(',');
+        if (activeLine.replies[key]) {
+          return activeLine.replies[key];
+        }
+        // Умный fallback за чёрных в духе Пирца: сначала d6/Nf6/g6/Bg7/O-O, иначе первый легальный ход
+        const legal = game.moves();
+        if (!legal.length) return null;
+        const pircPriority = ['d6', 'Nf6', 'g6', 'Bg7', 'O-O', 'c6', 'Nbd7', 'e5'];
+        for (const cand of pircPriority) {
+          if (legal.includes(cand)) return cand;
+        }
+        return legal[0];
+      }
+
+      function draw() {
+        boardEl.innerHTML = '';
+        const grid = game.board();
+
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const sq = `${files[c]}${8 - r}`;
+            const cell = grid[r][c];
+            const el = document.createElement('div');
+            el.className = `sq ${(r + c) % 2 === 0 ? 'light' : 'dark'}`;
+
+            if (lastMove && (lastMove.from === sq || lastMove.to === sq)) el.classList.add('last');
+            if (selected === sq) el.classList.add('sel');
+            if (legalMoves.has(sq)) el.classList.add(cell ? 'cap' : 'dot');
+
+            if (c === 0) el.insertAdjacentHTML('beforeend', `<span class="coord r">${8 - r}</span>`);
+            if (r === 7) el.insertAdjacentHTML('beforeend', `<span class="coord f">${files[c]}</span>`);
+            if (cell) el.insertAdjacentHTML('beforeend', pieceSvg(`${cell.color}${cell.type.toUpperCase()}`));
+
+            el.addEventListener('pointerdown', (e) => {
+              e.preventDefault();
+              handleTap(sq);
+            });
+
+            boardEl.appendChild(el);
+          }
         }
       }
-    }
 
-    function selectSq(sq) {
-      const piece = game.get(sq);
-      if (!piece || piece.color !== 'w' || game.turn() !== 'w') {
-        selectedSq = null;
-        legalMap.clear();
-        renderBoard();
-        return;
-      }
-      const moves = game.moves({ square: sq, verbose: true });
-      selectedSq = sq;
-      legalMap = new Map(moves.map((m) => [m.to, m]));
-      renderBoard();
-    }
-
-    function handleMove(moveCandidate) {
-      const stage = plan[whiteMoveIndex];
-      if (!stage) return;
-
-      const played = game.move({
-        from: moveCandidate.from,
-        to: moveCandidate.to,
-        promotion: 'q'
-      });
-
-      selectedSq = null;
-      legalMap.clear();
-      if (!played) {
-        renderBoard();
-        return;
+      function clearSelection() {
+        selected = null;
+        legalMoves.clear();
       }
 
-      const san = played.san;
-      const isBest = san === stage.best.san;
-      const isAlt = Array.isArray(stage.alt.sans) && stage.alt.sans.includes(san);
+      function handleTap(sq) {
+        if (botTimer || game.game_over() || game.turn() !== 'w') return;
 
-      if (isBest || isAlt) {
-        lastMove = { from: played.from, to: played.to };
-        updateMovesStrip();
-        renderBoard();
+        if (selected && legalMoves.has(sq)) {
+          const mv = legalMoves.get(sq);
+          const prevHist = game.history();
+          const played = game.move({ from: mv.from, to: mv.to, promotion: 'q' });
+          clearSelection();
 
-        const comment = isBest ? stage.best : stage.alt;
-        setAnalysis('ok', `${comment.verdict} (${san})`, comment.text);
+          if (!played) {
+            draw();
+            return;
+          }
 
-        whiteMoveIndex++;
-        updateStepPill();
+          lastMove = { from: played.from, to: played.to };
+          updatePgn();
+          draw();
 
-        if (whiteMoveIndex >= plan.length) {
-          setAnalysis(
-            'ok',
-            'Дебют разыгран осмысленно',
-            'Ты выстроил здоровый центр и развил фигуры без лишних дыр. Дальше по позиции можно делать рокировку и выбирать план под стиль (атака в центре, фланговый нажим или игра на связках).'
-          );
+          const evalRes = evaluateWhiteMove(played, prevHist);
+          setCoach(evalRes.type, `${evalRes.label} · ${played.san}`, evalRes.evalStr, evalRes.text);
+
+          if (game.game_over()) return;
+
+          botTimer = setTimeout(() => {
+            botTimer = null;
+            const bSan = pickBlackReply(game.history());
+            if (!bSan) return;
+            const bMove = game.move(bSan);
+            if (bMove) {
+              lastMove = { from: bMove.from, to: bMove.to };
+              updatePgn();
+              draw();
+              const nextMoveNum = Math.floor(game.history().length / 2) + 1;
+              const activeLine = lines[lineSelect.value] || lines.pirc_main;
+              const rec = activeLine.preferred[nextMoveNum - 1];
+              setCoach(
+                'book',
+                `Чёрные · ${bMove.san}`,
+                evalRes.evalStr,
+                `${evalRes.text} Чёрные сыграли ${bMove.san} — твой ${nextMoveNum}-й ход${rec ? ` (ориентир: ${rec})` : ''}.`
+              );
+            }
+          }, 340);
+
           return;
         }
 
-        botTimer = setTimeout(() => {
-          const rep = game.move(stage.reply.san);
-          if (rep) {
-            lastMove = { from: rep.from, to: rep.to };
-            updateMovesStrip();
-            renderBoard();
-            setAnalysis(
-              '',
-              `Ответ чёрных · ${rep.san}`,
-              `${stage.reply.text} Следующий шаг: ${plan[whiteMoveIndex].idea}`
-            );
-          }
-        }, 420);
-      } else {
-        // Откатываем слабый ход, чтобы игрок мог сразу исправить, но объясняем конкретно почему он слаб
-        game.undo();
-        renderBoard();
+        if (selected === sq) {
+          clearSelection();
+          draw();
+          return;
+        }
 
-        const specific = stage.badBySan && stage.badBySan[san];
-        const reason = specific || stage.fallbackBad;
-        setAnalysis(
-          'bad',
-          `Слабый ход (${san}) — почему не то`,
-          `${reason} Идея хода: ${stage.idea}`
+        const piece = game.get(sq);
+        if (piece && piece.color === 'w') {
+          selected = sq;
+          legalMoves = new Map(game.moves({ square: sq, verbose: true }).map((m) => [m.to, m]));
+        } else {
+          clearSelection();
+        }
+        draw();
+      }
+
+      document.getElementById('takebackBtn').addEventListener('click', () => {
+        if (botTimer) {
+          clearTimeout(botTimer);
+          botTimer = null;
+        }
+        clearSelection();
+        if (game.turn() === 'w' && game.history().length >= 2) {
+          game.undo();
+          game.undo();
+        } else if (game.history().length >= 1) {
+          game.undo();
+        }
+        const h = game.history({ verbose: true });
+        lastMove = h.length ? { from: h[h.length - 1].from, to: h[h.length - 1].to } : null;
+        updatePgn();
+        draw();
+        setCoach('book', 'Шаг назад', '0.0', 'Откатили ход. Попробуй другой вариант или проверь идею позиции.');
+      });
+
+      document.getElementById('tipBtn').addEventListener('click', () => {
+        const moveNum = Math.floor(game.history().length / 2) + 1;
+        const activeLine = lines[lineSelect.value] || lines.pirc_main;
+        const rec = activeLine.preferred[moveNum - 1];
+        const legal = game.moves();
+        const hintMove = (rec && legal.includes(rec)) ? rec : legal[0];
+
+        setCoach(
+          'inacc',
+          'Подсказка',
+          '~',
+          hintMove
+            ? `Для этого плана сейчас хорошо смотрится ход ${hintMove}. Оцени, как он влияет на центр, развитие и короля.`
+            : 'Позиция завершена.'
         );
-      }
-    }
+      });
 
-    function onSquareTap(sq) {
-      if (botTimer || game.turn() !== 'w' || whiteMoveIndex >= plan.length) return;
-
-      if (selectedSq && legalMap.has(sq)) {
-        handleMove(legalMap.get(sq));
-        return;
-      }
-
-      if (selectedSq === sq) {
-        selectedSq = null;
-        legalMap.clear();
-        renderBoard();
-        return;
+      function resetGame() {
+        if (botTimer) {
+          clearTimeout(botTimer);
+          botTimer = null;
+        }
+        game.reset();
+        clearSelection();
+        lastMove = null;
+        updatePgn();
+        draw();
+        const activeLine = lines[lineSelect.value] || lines.pirc_main;
+        setCoach('book', 'Дебют', '0.0', activeLine.startText);
       }
 
-      selectSq(sq);
-    }
+      document.getElementById('newBtn').addEventListener('click', resetGame);
+      lineSelect.addEventListener('change', resetGame);
 
-    document.getElementById('ideaBtn').addEventListener('click', () => {
-      if (whiteMoveIndex >= plan.length) {
-        setAnalysis('ok', 'Разбор завершён', 'Можешь нажать «Сначала» и прогнать дебют ещё раз или поэкспериментировать с альтернативными ходами.');
-        return;
-      }
-      const stage = plan[whiteMoveIndex];
-      setAnalysis('warn', `Идея хода ${stage.stepLabel}`, stage.idea);
-    });
-
-    document.getElementById('resetBtn').addEventListener('click', () => {
-      if (botTimer) {
-        clearTimeout(botTimer);
-        botTimer = null;
-      }
-      game.reset();
-      whiteMoveIndex = 0;
-      selectedSq = null;
-      legalMap.clear();
-      lastMove = null;
-      updateStepPill();
-      updateMovesStrip();
-      renderBoard();
-      setAnalysis(
-        '',
-        'Старт позиции',
-        'Чёрные готовы отдать тебе центр в обмен на фианкетто слона на g7 и контрудар по центру позже. Займи центр и развивай фигуры в темп.'
-      );
-    });
-
-    updateStepPill();
-    updateMovesStrip();
-    renderBoard();
+      updatePgn();
+      draw();
+      const activeLine = lines[lineSelect.value] || lines.pirc_main;
+      setCoach('book', 'Дебют', '0.0', activeLine.startText);
+    })();
   </script>
 </body>
 </html>
