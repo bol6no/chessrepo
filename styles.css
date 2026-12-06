@@ -1816,3 +1816,31 @@ body[data-anim="off"] .piece { transition: none !important; }
   font-variant-numeric: tabular-nums;
 }
 .key-card.key--mistake .key-loss { color: #e8a33d; }
+
+/* ---------- 16. Панель тренера: крупнее главное, читаемее мелочи ---------- */
+.coach-title { font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; }
+.coach-eval {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+.coach-head { gap: 9px; }
+.coach-more { min-width: 38px; min-height: 38px; }
+
+/* Альтернативы — как кнопки, по которым попадает палец */
+.coach-alts { flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.alt-chip {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 15px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.alt-chip span.ev { font-size: 12px; }
+
+/* Координаты на доске читаются и на светлой, и на тёмной клетке */
+.coord { font-size: 10px; opacity: 0.92; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.25); }
+
+/* Последний ход виден сразу, но не спорит с подсветкой выбора */
+.sq.last::before { background: rgba(255, 232, 92, 0.42); }

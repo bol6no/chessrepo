@@ -341,6 +341,32 @@
     }
   }
 
+  /* Фигура «перелетает» из старой клетки в новую: transform + короткий transition.
+     Ничего не ломает при перевороте доски — дельта считается по живым координатам. */
+  function slidePiece(from, to) {
+    var fromEl = state.squares[from];
+    var toEl = state.squares[to];
+    if (!fromEl || !toEl) { return; }
+    if (!settings.anim) { return; }
+    var piece = toEl.querySelector('.piece');
+    if (!piece) { return; }
+    var a = fromEl.getBoundingClientRect();
+    var b = toEl.getBoundingClientRect();
+    var dx = a.left - b.left;
+    var dy = a.top - b.top;
+    if (!dx && !dy) { return; }
+    piece.style.transition = 'none';
+    piece.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    /* reflow, чтобы браузер запомнил стартовую точку */
+    void piece.offsetWidth;
+    piece.style.transition = 'transform 150ms cubic-bezier(0.22, 0.61, 0.36, 1)';
+    piece.style.transform = 'translate(0,0)';
+    setTimeout(function () {
+      piece.style.transition = '';
+      piece.style.transform = '';
+    }, 190);
+  }
+
   function renderBoard() {
     if (!state.game || !state.squares) { return; }
     clearSquareDecorations();
@@ -362,13 +388,23 @@
     }
 
     /* Подсветка последнего хода */
+    var lastMove = null;
     if (state.viewIndex > 0) {
       var last = state.history[state.viewIndex - 1];
+      lastMove = last || null;
       if (last) {
         if (state.squares[last.from]) { state.squares[last.from].classList.add('last'); }
         if (state.squares[last.to]) { state.squares[last.to].classList.add('last'); }
       }
     }
+
+    /* Перелёт фигуры: показываем только один раз на новый ход.
+       Позиции клеток берём до перерисовки, поэтому снимаем их заранее. */
+    if (lastMove && state.slideFrom && state.slideTo && lastMove.from === state.slideFrom && lastMove.to === state.slideTo) {
+      slidePiece(lastMove.from, lastMove.to);
+    }
+    state.slideFrom = null;
+    state.slideTo = null;
 
     /* Выбранная фигура и её ходы */
     if (state.selected && state.squares[state.selected]) {
@@ -527,6 +563,8 @@
 
   /* Плавное появление фигур, когда включены анимации */
   function popPiece(square) {
+    /* Резервная вспышка появления: сейчас ход анимируется перелётом (slidePiece),
+       но функция нужна для случаев, когда перелёт посчитать нельзя. */
     if (!settings.anim || !state.squares || !state.squares[square]) { return; }
     var piece = state.squares[square].querySelector('.piece');
     if (!piece) { return; }
@@ -630,12 +668,12 @@
     if (dom.btnBack) { dom.btnBack.hidden = name === 'home'; }
     if (dom.headerTitle) {
       dom.headerTitle.textContent = name === 'home'
-        ? 'Дебютный тренажёр'
+        ? 'Темпо'
         : (state.opening ? state.opening.name : 'Партия');
     }
     if (dom.headerSubtitle) {
       dom.headerSubtitle.textContent = name === 'home'
-        ? 'Разбор в стиле Game Review'
+        ? 'Тренер по дебютам'
         : (state.opening ? state.opening.tagline : '');
     }
 
@@ -1015,8 +1053,9 @@
 
     clearSelection();
     state.hint = null;
+    state.slideFrom = item.from;      /* перелёт фигуры на новую клетку */
+    state.slideTo = item.to;
     renderBoard();
-    popPiece(item.to);
     updateCaptured();
     updateNavButtons();
     updateTurnIndicators();
