@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="Шахматный тренажёр дебютов с разбором ходов в стиле Game Review" />
   <title>Дебютный тренажёр — Chess Trainer</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261206d" />
 </head>
 <body data-board="green" data-anim="on">
 
@@ -471,7 +471,7 @@
     </div>
 
     <div class="tabs" id="gameTabs" role="tablist">
-      <button class="tab is-active" type="button" data-tab="review" role="tab">
+      <button class="tab" type="button" data-tab="review" role="tab">
         <svg class="icon" viewBox="0 0 24 24"><use href="#i-spark" /></svg><span>Разбор</span>
       </button>
       <button class="tab" type="button" data-tab="tree" role="tab">
@@ -483,7 +483,7 @@
     </div>
 
     <div class="tab-panels">
-      <div class="tab-panel is-active" data-panel="review" id="panelReview">
+      <div class="tab-panel" data-panel="review" id="panelReview">
         <div class="review-summary" id="reviewSummary">
           <div class="acc-card"><span class="acc-val" id="accAccuracy">—</span><span class="acc-lbl">Точность</span></div>
           <div class="acc-card"><span class="acc-val" id="accBrilliant">0</span><span class="acc-lbl">Блестящих</span></div>
@@ -637,8 +637,8 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"></script>
-<script src="openings.js"></script>
-<script src="engine.js"></script>
-<script src="app.js"></script>
+<script src="openings.js?v=20261206d"></script>
+<script src="engine.js?v=20261206d"></script>
+<script src="app.js?v=20261206d"></script>
 </body>
 </html>

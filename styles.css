@@ -1712,3 +1712,39 @@ body[data-anim="off"] .piece { transition: none !important; }
   .setup-bar { margin: 0 -8px 12px; padding: 6px 8px 0; }
   .mode-desc { -webkit-line-clamp: 2; }
 }
+
+/* ---------- 14. Игровой экран: доска всегда вписывается в экран ----------
+   Раньше доска задавалась только по ширине, поэтому на коротких экранах
+   таб-бар уезжал за нижнюю границу, а вертикальные свайпы в мини-аппе
+   отключены — до «Разбора / Дерева / Ходов» было не добраться.
+   Теперь .board-area забирает свободную высоту, а размер доски считает
+   fitBoard() в app.js: квадрат по меньшей из сторон. */
+#screenGame {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;              /* страховка: если экран совсем низкий, доскроллить */
+  overscroll-behavior: contain;
+  padding-bottom: calc(var(--safe-b) + 4px);
+}
+.board-area {
+  flex: 0 0 auto;
+  min-height: 0;
+  justify-content: center;
+  padding-bottom: 10px;
+}
+.board-container {
+  width: var(--board-size, 100%);
+  flex: 0 0 auto;
+}
+
+/* Пальцем по 36 пикселям неудобно: навигация по ходам до 44 */
+.icon-btn--nav { width: 44px; height: 44px; }
+.nav-row { gap: 6px; }
+
+/* Панель тренера на коротких экранах не должна съедать доску */
+@media (max-height: 720px) {
+  .coach { padding: 8px 10px; }
+  .coach-text { font-size: 12px; -webkit-line-clamp: 2; }
+  .player-strip { min-height: 30px; }
+  .tab { min-height: 34px; }
+}

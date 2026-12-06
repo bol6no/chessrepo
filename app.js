@@ -41,6 +41,11 @@
         try { TG.setBackgroundColor('#312e2b'); } catch (e) { /* старые клиенты */ }
       }
       if (typeof TG.enableClosingConfirmation === 'function') { TG.enableClosingConfirmation(); }
+      if (typeof TG.onEvent === 'function') {
+        TG.onEvent('viewportChanged', function () {
+          if (typeof fitBoard === 'function') { requestAnimationFrame(fitBoard); }
+        });
+      }
     } catch (e) { /* внутри Telegram всё опционально */ }
   }
 
@@ -221,13 +226,14 @@
     drag: null,
     pendingPromotion: null,
     thinking: false,
+    panelsOpen: false,
+    activeTab: null,
     playerTurn: true,
     gameOver: false,
     reviewTimer: null,
     lastEval: 0,
     lastMate: null,
     hint: null,
-    activeTab: 'review',
     filter: 'all',
     query: ''
   };
@@ -632,6 +638,69 @@
         ? 'Разбор в стиле Game Review'
         : (state.opening ? state.opening.tagline : '');
     }
+
+    if (name === 'game') {
+      requestAnimationFrame(fitBoard);
+    }
+  }
+
+  /* Доска — квадрат по меньшей из доступных сторон.
+     Высота считается от свободного места на игровом экране, а не от ширины:
+     иначе на коротком экране таб-бар уезжает вниз и становится недоступным. */
+  function fitBoard() {
+    var game = dom.screenGame;
+    if (!game || !game.classList.contains('is-active')) { return; }
+    var area = $('.board-area', game);
+    var container = $('.board-container', game);
+    var evalBar = $('.eval-bar', game);
+    if (!area || !container) { return; }
+
+    /* Свободная высота = высота экрана минус всё, что стоит вокруг доски.
+       Саму .board-area в сумму не берём — иначе размер зависел бы от себя же. */
+    var padBottom = parseFloat(getComputedStyle(area).paddingBottom) || 0;
+    var used = 0;
+    var kids = game.children;
+    var panels = $('.tab-panels', game);
+    for (var i = 0; i < kids.length; i++) {
+      var kid = kids[i];
+      if (kid === area) { continue; }
+      /* Панели табов тянутся по остатку и не должны влиять на расчёт:
+         иначе доска и панели «съедают» друг друга на каждом ресайзе. */
+      if (kid === panels) { continue; }
+      var rect = kid.getBoundingClientRect();
+      if (!rect.height) { continue; }
+      used += rect.height;
+      used += parseFloat(getComputedStyle(kid).marginTop) || 0;
+      used += parseFloat(getComputedStyle(kid).marginBottom) || 0;
+    }
+    var rowGap = parseFloat(getComputedStyle(game).rowGap) || 0;
+    used += rowGap * (kids.length - 1);
+
+    var availH = game.clientHeight - used - padBottom;
+    var evalW = evalBar ? evalBar.getBoundingClientRect().width : 0;
+    var gap = 6;
+    var availW = area.clientWidth - evalW - gap;
+
+    /* Открытая панель (Разбор / Дерево / Ходы) должна быть видна:
+       отдаём ей до 40% свободной высоты, но не меньше 150px.
+       Доска при этом не опускается ниже 200px — иначе фигуры не попасть пальцем. */
+    var panelShare = 0;
+    if (panels && panels.querySelector('.tab-panel.is-active')) {
+      panelShare = Math.round(Math.max(150, Math.min(260, availH * 0.4)));
+    }
+
+    var maxBoard = Math.floor(Math.min(availW, availH - panelShare));
+    if (maxBoard < 200) {
+      maxBoard = Math.floor(Math.min(availW, availH));
+    }
+    var size = maxBoard;
+
+    if (!isFinite(size) || size < 160) { return; }
+
+    var prev = parseFloat(area.style.getPropertyValue('--board-size')) || 0;
+    if (prev !== size) {
+      area.style.setProperty('--board-size', size + 'px');
+    }
   }
 
   function startGame(openingId, silent) {
@@ -685,7 +754,7 @@
       []
     );
     showScreen('game');
-    switchTab('review');
+    closePanels();
 
     if (!silent) { toast(op.name + ' · играешь за ' + (op.side === 'b' ? 'чёрных' : 'белых')); }
 
@@ -1371,6 +1440,7 @@
     if (dom.coachTitle) { dom.coachTitle.textContent = title || ''; }
     if (dom.coachText) { dom.coachText.textContent = text || ''; }
     renderCoachAlts(alts || []);
+    requestAnimationFrame(fitBoard);
   }
 
   function setCoachNeutral(title, text, alts) {
@@ -1466,7 +1536,24 @@
      09. ВКЛАДКИ: ДЕРЕВО И ХОДЫ
      ========================================================================== */
 
+  /* Панели (Разбор / Дерево / Ходы) по умолчанию закрыты: доска занимает
+     всё место. Тап по табу открывает панель, повторный тап — закрывает. */
+  function closePanels() {
+    state.activeTab = null;
+    state.panelsOpen = false;
+    if (dom.gameTabs) {
+      $$('.tab', dom.gameTabs).forEach(function (t) { t.classList.remove('is-active'); });
+    }
+    $$('.tab-panel').forEach(function (p) { p.classList.remove('is-active'); });
+    requestAnimationFrame(fitBoard);
+  }
+
   function switchTab(name) {
+    if (state.panelsOpen && state.activeTab === name) {
+      closePanels();
+      return;
+    }
+    state.panelsOpen = true;
     state.activeTab = name;
     $$('.tab', dom.gameTabs).forEach(function (t) {
       t.classList.toggle('is-active', t.dataset.tab === name);
@@ -1477,6 +1564,7 @@
     if (name === 'tree') { renderTree(); }
     if (name === 'moves') { renderMoves(); }
     if (name === 'review') { updateReviewSummary(); }
+    requestAnimationFrame(fitBoard);
   }
 
   function renderTree() {
@@ -2183,7 +2271,10 @@
     });
 
     window.addEventListener('resize', function () {
-      if (state.screen === 'game') { renderBoard(); }
+      if (state.screen === 'game') { renderBoard(); fitBoard(); }
+    });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(fitBoard, 180);
     });
     document.addEventListener('visibilitychange', saveStore);
     window.addEventListener('pagehide', saveStore);
