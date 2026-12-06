@@ -281,12 +281,22 @@
           </div>
         </div>
 
+        <div class="first-run" id="firstRun" hidden>
+          <p class="first-run-title">Первый раз здесь?</p>
+          <p class="first-run-desc">Начни с «Итальянской партии»: короткая теория и разбор каждого твоего хода.</p>
+          <button class="btn btn-primary btn-block" id="btnFirstRun" type="button" data-id="italian-main">
+            <svg class="icon" viewBox="0 0 24 24"><use href="#i-play" /></svg>
+            <span>Начать тренировку</span>
+          </button>
+        </div>
+
         <button class="btn btn-primary btn-block" id="btnContinue" type="button" hidden>
           <svg class="icon" viewBox="0 0 24 24"><use href="#i-play" /></svg>
           <span class="btn-label">Продолжить: <b id="continueName">дебют</b></span>
         </button>
       </div>
 
+      <div class="setup-bar" id="setupBar">
       <div class="section">
         <div class="section-head">
           <h2>За кого играем</h2>
@@ -323,6 +333,7 @@
             <span class="mode-desc">Свободная игра против тренера с оценкой ходов</span>
           </button>
         </div>
+      </div>
       </div>
 
       <div class="section">

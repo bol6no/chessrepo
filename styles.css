@@ -1632,3 +1632,83 @@ body[data-anim="off"] .piece { transition: none !important; }
    Атрибут hidden должен побеждать display из классов (.sheet, .board-lock,
    .toast, .promo-overlay). Иначе нижние панели и спиннер видны всегда. */
 [hidden] { display: none !important; }
+
+/* ---------- 13. Итерация дизайна: читаемость, акценты, липкая настройка ---------- */
+
+/* Заголовки секций: обычный регистр вместо капса — меньше визуального шума */
+.section-head h2 {
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: -0.01em;
+  color: var(--text-dim);
+}
+
+/* Активные состояния: зелёный акцент вместо «ещё одного серого» */
+.seg.is-active {
+  background: linear-gradient(180deg, rgba(129, 182, 76, 0.24), rgba(129, 182, 76, 0.12)), var(--panel);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px rgba(129, 182, 76, 0.45), var(--shadow-1);
+}
+.chip.is-active {
+  background: rgba(129, 182, 76, 0.18);
+  color: var(--green-h);
+  box-shadow: inset 0 0 0 1px rgba(129, 182, 76, 0.5);
+}
+
+/* Режимы: компактнее, описание в две строки вместо рваного блока */
+.mode-card { padding: 11px 11px 12px; }
+.mode-title { font-size: 13px; }
+.mode-desc {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Строка дебюта: ровный правый край, равна высота, цифры не «пляшут» */
+.op-card { min-height: 62px; }
+.op-meta { font-size: 11.5px; }
+.op-progress { width: 52px; gap: 5px; }
+.op-progress-num { font-variant-numeric: tabular-nums; }
+.op-progress-num.is-zero { color: var(--muted-2); font-weight: 600; }
+.op-bar { width: 46px; }
+
+/* Статистика: подписи чуть крупнее, нули не выглядят «сломанными» */
+.stat-lbl { font-size: 11px; letter-spacing: 0.02em; text-transform: none; }
+.hero-stats.is-empty .stat-val { color: var(--muted); }
+
+/* Липкий блок «за кого + режим»: список дебютов прокручивается под ним */
+.setup-bar {
+  position: sticky;
+  top: -6px;
+  z-index: 5;
+  margin: 0 -12px 14px;
+  padding: 6px 12px 0;
+  background: linear-gradient(180deg, var(--bg) 0%, var(--bg) 78%, rgba(49, 46, 43, 0.86) 100%);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.setup-bar .section { margin-bottom: 12px; }
+.setup-bar .section:last-child { margin-bottom: 0; }
+
+/* Первый запуск: вместо мёртвых нулей — понятный следующий шаг */
+.first-run {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: rgba(129, 182, 76, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(129, 182, 76, 0.28);
+}
+.first-run-title { font-size: 13.5px; font-weight: 800; color: var(--green-h); }
+.first-run-desc { font-size: 12px; line-height: 1.45; color: var(--text-dim); margin: 3px 0 10px; }
+.first-run .btn { margin-top: 0; }
+
+/* Телефоны с узким экраном: липкий блок не должен съедать пол-экрана */
+@media (max-width: 360px) {
+  .setup-bar { margin: 0 -8px 12px; padding: 6px 8px 0; }
+  .mode-desc { -webkit-line-clamp: 2; }
+}

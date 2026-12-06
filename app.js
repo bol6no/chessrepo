@@ -585,7 +585,7 @@
           '</span>' +
         '</span>' +
         '<span class="op-progress">' +
-          '<span class="op-progress-num">' + (pct ? pct + '%' : '—') + '</span>' +
+          '<span class="op-progress-num' + (pct ? '' : ' is-zero') + '">' + (pct ? pct + '%' : '—') + '</span>' +
           '<span class="op-bar"><span style="width:' + pct + '%"></span></span>' +
         '</span>' +
       '</button>';
@@ -601,6 +601,10 @@
         : '—';
     }
     if (dom.statStreak) { dom.statStreak.textContent = String(store.streakDays || 0); }
+
+    var noSessions = !(store.sessions > 0);
+    if (dom.heroStats) { dom.heroStats.classList.toggle('is-empty', noSessions); }
+    if (dom.firstRun) { dom.firstRun.hidden = !noSessions || !!store.lastOpening; }
 
     var last = store.lastOpening ? Openings.byId(store.lastOpening) : null;
     if (dom.btnContinue && last) {
@@ -1817,6 +1821,9 @@
       statSessions: $('#statSessions'),
       statAccuracy: $('#statAccuracy'),
       statStreak: $('#statStreak'),
+      heroStats: $('.hero-stats'),
+      firstRun: $('#firstRun'),
+      btnFirstRun: $('#btnFirstRun'),
       btnContinue: $('#btnContinue'),
       continueName: $('#continueName'),
       segColor: $('#segColor'),
@@ -2111,6 +2118,11 @@
 
     on(dom.btnContinue, 'click', function () {
       var id = dom.btnContinue.dataset.opening || store.lastOpening;
+      if (id) { startGame(id); }
+    });
+
+    on(dom.btnFirstRun, 'click', function () {
+      var id = dom.btnFirstRun.dataset.id;
       if (id) { startGame(id); }
     });
 
