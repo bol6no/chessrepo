@@ -1748,3 +1748,71 @@ body[data-anim="off"] .piece { transition: none !important; }
   .player-strip { min-height: 30px; }
   .tab { min-height: 34px; }
 }
+
+/* ---------- 15. Разбор: вердикт, полоса точности, переломные моменты ---------- */
+.verdict {
+  margin: 2px 0 10px;
+  padding: 12px 14px 13px;
+  border-radius: var(--radius);
+  background: linear-gradient(160deg, rgba(129, 182, 76, 0.13), var(--card) 65%);
+  border: 1px solid rgba(129, 182, 76, 0.22);
+}
+.verdict-top { display: flex; align-items: center; gap: 12px; }
+.verdict-score {
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--green, #95c95e);
+  font-variant-numeric: tabular-nums;
+}
+.verdict-score::after { content: "%"; font-size: 15px; font-weight: 600; opacity: 0.6; margin-left: 2px; }
+.verdict-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.verdict-stars { display: flex; gap: 3px; }
+.verdict-stars i {
+  width: 12px; height: 12px; display: block;
+  background: var(--panel-3, #3c3934);
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+.verdict-stars i.on { background: var(--green, #95c95e); }
+.verdict-line { font-size: 12.5px; line-height: 1.35; color: var(--text-dim); }
+.verdict-bar {
+  margin-top: 10px; height: 5px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07); overflow: hidden;
+}
+.verdict-bar span {
+  display: block; height: 100%; width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #6d9e3a, var(--green, #95c95e));
+  transition: width 320ms var(--ease, ease);
+}
+.verdict.is-low .verdict-score { color: #e0685c; }
+.verdict.is-low { border-color: rgba(224, 104, 92, 0.3); background: linear-gradient(160deg, rgba(224, 104, 92, 0.12), var(--card) 65%); }
+.verdict.is-low .verdict-bar span { background: linear-gradient(90deg, #b8453a, #e0685c); }
+
+.key-moments { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+.key-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted, #8b8880); }
+.key-card {
+  display: flex; align-items: center; gap: 9px;
+  width: 100%; text-align: left;
+  padding: 9px 11px;
+  border-radius: var(--radius-s, 8px);
+  background: var(--panel, #33302c);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font: inherit;
+}
+.key-card:active { background: var(--panel-3, #3c3934); }
+.key-card .key-ply {
+  flex: 0 0 auto; min-width: 30px;
+  font-size: 12px; font-weight: 700; color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+.key-card .key-move { font-weight: 700; font-size: 14px; }
+.key-card .key-best { font-size: 12px; color: var(--text-dim); }
+.key-card .key-loss {
+  margin-left: auto; flex: 0 0 auto;
+  font-size: 12px; font-weight: 700; color: #e0685c;
+  font-variant-numeric: tabular-nums;
+}
+.key-card.key--mistake .key-loss { color: #e8a33d; }

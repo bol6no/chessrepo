@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="Шахматный тренажёр дебютов с разбором ходов в стиле Game Review" />
   <title>Дебютный тренажёр — Chess Trainer</title>
-  <link rel="stylesheet" href="styles.css?v=20261206d" />
+  <link rel="stylesheet" href="styles.css?v=20261206e" />
 </head>
 <body data-board="green" data-anim="on">
 
@@ -484,6 +484,17 @@
 
     <div class="tab-panels">
       <div class="tab-panel" data-panel="review" id="panelReview">
+        <div class="verdict" id="reviewVerdict">
+          <div class="verdict-top">
+            <span class="verdict-score" id="verdictScore">—</span>
+            <div class="verdict-meta">
+              <span class="verdict-stars" id="verdictStars"><i></i><i></i><i></i></span>
+              <span class="verdict-line" id="verdictLine">Партия ещё не начата</span>
+            </div>
+          </div>
+          <div class="verdict-bar"><span id="verdictFill"></span></div>
+        </div>
+
         <div class="review-summary" id="reviewSummary">
           <div class="acc-card"><span class="acc-val" id="accAccuracy">—</span><span class="acc-lbl">Точность</span></div>
           <div class="acc-card"><span class="acc-val" id="accBrilliant">0</span><span class="acc-lbl">Блестящих</span></div>
@@ -501,6 +512,8 @@
           <span class="lg lg--mistake">?</span>
           <span class="lg lg--blunder">??</span>
         </div>
+
+        <div class="key-moments" id="reviewKey" hidden></div>
 
         <div class="review-list" id="reviewList">
           <div class="panel-empty">Пока нет ходов. Сделай первый ход — и здесь появится полный разбор партии.</div>
@@ -637,8 +650,8 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"></script>
-<script src="openings.js?v=20261206d"></script>
-<script src="engine.js?v=20261206d"></script>
-<script src="app.js?v=20261206d"></script>
+<script src="openings.js?v=20261206e"></script>
+<script src="engine.js?v=20261206e"></script>
+<script src="app.js?v=20261206e"></script>
 </body>
 </html>

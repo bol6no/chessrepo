@@ -1466,6 +1466,7 @@
   /* Строка в списке разбора */
   function addReviewRow(ply, res) {
     if (!dom.reviewList) { return; }
+    res.ply = ply;                    /* номер полухода нужен вердикту и ключевым моментам */
     var empty = dom.reviewList.querySelector('.panel-empty');
     if (empty) { dom.reviewList.innerHTML = ''; }
 
@@ -1492,6 +1493,7 @@
       '</div>';
     row.addEventListener('click', function () { goTo(ply + 1); });
     dom.reviewList.appendChild(row);
+    updateReviewSummary();
   }
 
   function resetReviewPanel() {
@@ -1530,6 +1532,84 @@
     if (dom.accBrilliant) { dom.accBrilliant.textContent = String(brilliant); }
     if (dom.accMistakes) { dom.accMistakes.textContent = String(mistakes); }
     if (dom.accBlunders) { dom.accBlunders.textContent = String(blunders); }
+
+    renderVerdict(acc, reviews, { brilliant: brilliant, mistakes: mistakes, blunders: blunders });
+    renderKeyMoments(reviews);
+  }
+
+  /* Вердикт: крупная точность, звёзды и одна человеческая фраза */
+  function verdictText(acc, counts) {
+    if (counts.blunders > 0) {
+      return counts.blunders === 1
+        ? 'Один зевок — и партия ушла. Начни с него, он ниже.'
+        : 'Зевков: ' + counts.blunders + '. Каждый стоит пешки-полторы — начни с них.';
+    }
+    if (counts.mistakes > 0) {
+      return counts.mistakes === 1
+        ? 'Ровно, но одна ошибка есть. Открой её ниже и проиграй заново.'
+        : 'Ходов с потерей темпа: ' + counts.mistakes + '. Разбери их ниже.';
+    }
+    if (counts.brilliant > 0) {
+      return 'Чисто и с огоньком: блестящих ходов ' + counts.brilliant + '. Это уровень.';
+    }
+    return 'Чисто по книге. Пробуй следующий дебют — тут ты уже справился.';
+  }
+
+  function renderVerdict(acc, reviews, counts) {
+    var card = dom.reviewVerdict;
+    if (!card) { return; }
+    var started = reviews.length > 0;
+    var value = started && acc !== null ? acc : null;
+    if (dom.verdictScore) { dom.verdictScore.textContent = value === null ? '—' : String(value); }
+    if (dom.verdictFill) { dom.verdictFill.style.width = (value === null ? 0 : value) + '%'; }
+
+    var stars = value === null ? 0 : (value >= 90 ? 3 : (value >= 75 ? 2 : 1));
+    if (dom.verdictStars) {
+      var marks = dom.verdictStars.children;
+      for (var i = 0; i < marks.length; i++) {
+        marks[i].className = i < stars ? 'on' : '';
+      }
+    }
+    if (dom.verdictLine) {
+      dom.verdictLine.textContent = started
+        ? verdictText(value, counts)
+        : 'Партия ещё не начата. Сделай ход — покажу точность и переломные моменты.';
+    }
+    card.classList.toggle('is-low', value !== null && value < 70);
+  }
+
+  /* Переломные моменты: три самых дорогих хода партии */
+  function renderKeyMoments(reviews) {
+    var box = dom.reviewKey;
+    if (!box) { return; }
+    var worst = reviews.filter(function (r) {
+      return r.classification === 'blunder' || r.classification === 'mistake';
+    }).sort(function (a, b) { return b.loss - a.loss; }).slice(0, 3);
+
+    box.innerHTML = '';
+    if (!worst.length) { box.hidden = true; return; }
+    box.hidden = false;
+
+    var title = document.createElement('div');
+    title.className = 'key-title';
+    title.textContent = 'Переломные моменты';
+    box.appendChild(title);
+
+    worst.forEach(function (r) {
+      var ply = r.ply;
+      var moveNumber = Math.floor(ply / 2) + 1;
+      var prefix = ply % 2 === 0 ? moveNumber + '.' : moveNumber + '…';
+      var best = r.bestSan && r.bestSan !== r.san ? '<span class="key-best">лучше ' + escapeHtml(r.bestSan) + '</span>' : '';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'key-card key--' + r.classification;
+      btn.innerHTML =
+        '<span class="key-ply">' + prefix + '</span>' +
+        '<span class="key-move">' + escapeHtml(r.san) + '</span>' + best +
+        '<span class="key-loss">−' + (r.loss / 100).toFixed(2) + '</span>';
+      btn.addEventListener('click', function () { goTo(ply + 1); });
+      box.appendChild(btn);
+    });
   }
 
   /* ==========================================================================
@@ -1962,6 +2042,12 @@
       panelTree: $('#panelTree'),
       panelMoves: $('#panelMoves'),
       accAccuracy: $('#accAccuracy'),
+      reviewVerdict: $('#reviewVerdict'),
+      verdictScore: $('#verdictScore'),
+      verdictStars: $('#verdictStars'),
+      verdictLine: $('#verdictLine'),
+      verdictFill: $('#verdictFill'),
+      reviewKey: $('#reviewKey'),
       accBrilliant: $('#accBrilliant'),
       accMistakes: $('#accMistakes'),
       accBlunders: $('#accBlunders'),
