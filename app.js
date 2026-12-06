@@ -1283,19 +1283,61 @@
 
   /* Ходы-взятия, которые сторона может сделать, если бы ход был её:
      так мы видим реальные угрозы, а не догадки. */
-  function threatsFor(fen, color) {
+  /* Выигрывающее взятие: забираем фигуру и не отдаём за неё больше, чем берём.
+     Раньше в «угрозы» попадало любое взятие, включая размены и свои же фигуры,
+     поэтому тренер обещал забрать ферзя, который ничем не атакован. */
+  function bestLooseCapture(fen, color) {
     var parts = String(fen || '').split(' ');
-    if (parts.length < 4) { return []; }
+    if (parts.length < 4) { return null; }
     parts[1] = color;
     parts[3] = '-';
     var probe = new ChessCtor();
-    try { probe.load(parts.join(' ')); } catch (e) { return []; }
+    try { probe.load(parts.join(' ')); } catch (e) { return null; }
+
     var caps = [];
     try {
       caps = probe.moves({ verbose: true }).filter(function (m) { return !!m.captured; });
-    } catch (e2) { return []; }
-    caps.sort(function (a, b) { return (PIECE_COST[b.captured] || 0) - (PIECE_COST[a.captured] || 0); });
-    return caps;
+    } catch (e2) { return null; }
+    if (!caps.length) { return null; }
+    caps.sort(function (a, b) {
+      return (PIECE_COST[b.captured] || 0) - (PIECE_COST[a.captured] || 0);
+    });
+
+    for (var i = 0; i < caps.length; i++) {
+      var cap = caps[i];
+      if ((PIECE_COST[cap.captured] || 0) < 300) { continue; }
+      var g = new ChessCtor();
+      try { g.load(parts.join(' ')); } catch (e3) { continue; }
+      var played = null;
+      try { played = g.move({ from: cap.from, to: cap.to, promotion: 'q' }); } catch (e4) { continue; }
+      if (!played) { continue; }
+      var replies = [];
+      try { replies = g.moves({ verbose: true }); } catch (e5) { replies = []; }
+      var canRecapture = false;
+      for (var r = 0; r < replies.length; r++) {
+        if (replies[r].to === cap.to) { canRecapture = true; break; }
+      }
+      var gain = (PIECE_COST[cap.captured] || 0) - (canRecapture ? (PIECE_COST[played.piece] || 0) : 0);
+      if (gain < 200) { continue; }
+      return { san: played.san, to: cap.to, captured: cap.captured, gain: gain };
+    }
+    return null;
+  }
+
+  /* Что реально происходит после ответа тренера: его угроза или твоя добыча.
+     Всегда с подлежащим — иначе непонятно, кто кому грозит. */
+  function threatLine(fenAfterReply) {
+    var coachColor = state.playerColor === 'w' ? 'b' : 'w';
+    var his = bestLooseCapture(fenAfterReply, coachColor);
+    if (his) {
+      return 'Тренер грозит взять ' + (PIECE_WORD[his.captured] || 'фигуру') + ' на ' + his.to + '.';
+    }
+    var mine = bestLooseCapture(fenAfterReply, state.playerColor);
+    if (mine) {
+      return 'У тебя есть взятие: ' + mine.san + ' — забираешь ' +
+        (PIECE_WORD[mine.captured] || 'фигуру') + ' на ' + mine.to + '.';
+    }
+    return '';
   }
 
   /* Одна живая фраза про только что сделанный ход */
@@ -1341,18 +1383,9 @@
     return parts.join(' ');
   }
 
-  /* Фраза про угрозу, которая появилась после хода соперника */
-  function describeThreat(fenAfterReply, opponentColor) {
-    if (!state.game) { return ''; }
-    var caps = threatsFor(fenAfterReply, opponentColor);
-    if (!caps.length) { return ''; }
-    var best = caps[0];
-    var cost = PIECE_COST[best.captured] || 0;
-    if (cost < 300) { return ''; }
-    return 'Грозит взять ' + (PIECE_WORD[best.captured] || 'фигуру') + ' на ' + best.to + '.';
-  }
-
-  /* Короткая сводка по ходу игрока — чтобы она не исчезала после ответа тренера */
+  /* Вердикт по ходу игрока. Формулировка зависит от класса хода:
+     нельзя одновременно говорить «хороший ход» и «теряешь 0.32» —
+     человек читает это как ошибку движка. */
   function playerVerdictText() {
     var last = null;
     for (var i = state.history.length - 1; i >= 0; i--) {
@@ -1360,18 +1393,30 @@
       if (h.color === state.playerColor && h.review) { last = h; break; }
     }
     if (!last) { return ''; }
-    var word = String(Engine.classificationTitle(last.classification) || '').toLowerCase();
-    var txt = 'Твой ход ' + last.san + ' — ' + word + '.';
-    /* Для книжного хода потери и «лучше было» не показываем: движок на малой
-       глубине часто предпочитает не тот ход, что теория, и это сбивает. */
-    if (last.classification === 'book') { return txt; }
-    if (last.review && last.review.loss > 0) {
-      txt += ' Теряешь ' + (last.review.loss / 100).toFixed(2) + '.';
+
+    var cls = last.classification;
+    var loss = last.review ? Math.max(0, Math.round(last.review.loss)) : 0;
+    var best = last.review && last.review.bestSan && last.review.bestSan !== last.san
+      ? last.review.bestSan : null;
+    var txt = 'Твой ход ' + last.san;
+
+    if (cls === 'book') { return txt + ' — по теории.'; }
+    if (cls === 'best' || cls === 'brilliant') { return txt + ' — лучший в позиции.'; }
+    if (cls === 'great') { return txt + ' — сильно сыграно.'; }
+
+    if (cls === 'good') {
+      /* «Хорошо» не спорим с потерей: либо почти идеально, либо честно про запас */
+      if (best && loss >= 30) {
+        return txt + ' — нормально, но точнее ' + best + ' (мимо на ' + (loss / 100).toFixed(2) + ').';
+      }
+      return txt + ' — уверенно, держит позицию.';
     }
-    if (last.review && last.review.loss > 0 && last.review.bestSan && last.review.bestSan !== last.san) {
-      txt += ' Лучше было ' + last.review.bestSan + '.';
-    }
-    return txt;
+
+    var word = loss >= 300 ? 'зевок' : (loss >= 90 ? 'ошибка' : 'неточность');
+    txt += ' — ' + word;
+    if (loss > 0) { txt += ': минус ' + (loss / 100).toFixed(2); }
+    if (best) { txt += ', точнее ' + best; }
+    return txt + '.';
   }
 
   function engineReply() {
@@ -1446,9 +1491,9 @@
         var verdict = playerVerdictText();
         var replyLine = 'Тренер ответил ' + item.san + ': ' +
           describeMove(item, state.game) + '.';
-        var coachColor = state.playerColor === 'w' ? 'b' : 'w';
-        var threatLine = describeThreat(state.game.fen(), coachColor);
-        var tail = threatLine || (state.opening ? 'План дебюта: ' + state.opening.keyIdea : '');
+        /* Только конкретика по позиции. Общий «план дебюта» больше не
+           подставляется — он повторялся после каждого хода и читался как шум. */
+        var tail = threatLine(state.game.fen());
         setCoach(null, 'Ответ тренера', [verdict, replyLine, tail].filter(Boolean).join(' '), []);
       }
 
