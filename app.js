@@ -1161,6 +1161,107 @@
     return null;
   }
 
+  /* ==========================================================================
+     ОПИСАНИЕ ХОДА СОПЕРНИКА — по признакам позиции, а не общими словами
+     ========================================================================== */
+
+  var PIECE_WORD = { p: 'пешку', n: 'коня', b: 'слона', r: 'ладью', q: 'ферзя', k: 'короля' };
+  var PIECE_NOMIN = { p: 'пешка', n: 'конь', b: 'слон', r: 'ладью', q: 'ферзь', k: 'король' };
+  var PIECE_COST = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 0 };
+
+  /* Ходы-взятия, которые сторона может сделать, если бы ход был её:
+     так мы видим реальные угрозы, а не догадки. */
+  function threatsFor(fen, color) {
+    var parts = String(fen || '').split(' ');
+    if (parts.length < 4) { return []; }
+    parts[1] = color;
+    parts[3] = '-';
+    var probe = new ChessCtor();
+    try { probe.load(parts.join(' ')); } catch (e) { return []; }
+    var caps = [];
+    try {
+      caps = probe.moves({ verbose: true }).filter(function (m) { return !!m.captured; });
+    } catch (e2) { return []; }
+    caps.sort(function (a, b) { return (PIECE_COST[b.captured] || 0) - (PIECE_COST[a.captured] || 0); });
+    return caps;
+  }
+
+  /* Одна живая фраза про только что сделанный ход */
+  function describeMove(applied, gameAfter) {
+    if (!applied) { return ''; }
+    var parts = [];
+    var isWhite = applied.color === 'w';
+
+    if (applied.san === 'O-O') {
+      parts.push('рокирует в короткую сторону — король уходит в безопасность');
+    } else if (applied.san === 'O-O-O') {
+      parts.push('рокирует в длинную сторону — король уходит в безопасность');
+    } else if (applied.captured) {
+      parts.push('забирает ' + (PIECE_WORD[applied.captured] || 'фигуру') + ' на ' + applied.to);
+    } else if (applied.piece === 'p') {
+      var centerFromBlack = ['d5', 'e5', 'c5', 'd6', 'e6', 'c6'];
+      if (!isWhite && centerFromBlack.indexOf(applied.to) >= 0) {
+        parts.push('пешкой на ' + applied.to + ' подрывает центр');
+      } else if (isWhite && ['d4', 'e4', 'c4', 'd3', 'e3', 'c3'].indexOf(applied.to) >= 0) {
+        parts.push('пешкой на ' + applied.to + ' занимает центр');
+      } else {
+        parts.push('двигает пешку на ' + applied.to);
+      }
+    } else if (applied.piece === 'n' || applied.piece === 'b') {
+      var backRank = isWhite ? '1' : '8';
+      if (String(applied.from).charAt(1) === backRank) {
+        parts.push('выводит ' + (PIECE_WORD[applied.piece] || 'фигуру') + ' на ' + applied.to);
+      } else {
+        parts.push('переводит ' + (PIECE_WORD[applied.piece] || 'фигуру') + ' на ' + applied.to);
+      }
+    } else if (applied.piece === 'r') {
+      parts.push('ставит ладью на ' + applied.to);
+    } else if (applied.piece === 'q') {
+      parts.push('вводит ферзя на ' + applied.to);
+    } else {
+      parts.push('идёт королём на ' + applied.to);
+    }
+
+    if (applied.san.indexOf('+') >= 0 || applied.san.indexOf('#') >= 0) {
+      parts.push('с шахом');
+    }
+
+    return parts.join(' ');
+  }
+
+  /* Фраза про угрозу, которая появилась после хода соперника */
+  function describeThreat(fenAfterReply, opponentColor) {
+    if (!state.game) { return ''; }
+    var caps = threatsFor(fenAfterReply, opponentColor);
+    if (!caps.length) { return ''; }
+    var best = caps[0];
+    var cost = PIECE_COST[best.captured] || 0;
+    if (cost < 300) { return ''; }
+    return 'Грозит взять ' + (PIECE_WORD[best.captured] || 'фигуру') + ' на ' + best.to + '.';
+  }
+
+  /* Короткая сводка по ходу игрока — чтобы она не исчезала после ответа тренера */
+  function playerVerdictText() {
+    var last = null;
+    for (var i = state.history.length - 1; i >= 0; i--) {
+      var h = state.history[i];
+      if (h.color === state.playerColor && h.review) { last = h; break; }
+    }
+    if (!last) { return ''; }
+    var word = String(Engine.classificationTitle(last.classification) || '').toLowerCase();
+    var txt = 'Твой ход ' + last.san + ' — ' + word + '.';
+    /* Для книжного хода потери и «лучше было» не показываем: движок на малой
+       глубине часто предпочитает не тот ход, что теория, и это сбивает. */
+    if (last.classification === 'book') { return txt; }
+    if (last.review && last.review.loss > 0) {
+      txt += ' Теряешь ' + (last.review.loss / 100).toFixed(2) + '.';
+    }
+    if (last.review && last.review.loss > 0 && last.review.bestSan && last.review.bestSan !== last.san) {
+      txt += ' Лучше было ' + last.review.bestSan + '.';
+    }
+    return txt;
+  }
+
   function engineReply() {
     if (!state.game || state.gameOver) { return; }
     if (state.game.turn() === state.playerColor) { return; }
@@ -1226,10 +1327,17 @@
 
       if (item && coachClass) {
         item.classification = 'book';
-        setCoach('book', coachTitle, coachText, []);
-      } else if (scoreCp !== null) {
-        setEvalScore(scoreCp, mate);
-        if (item) { setCoachNeutral('Ход тренера', 'Соперник ответил ' + item.san + '. Смотри план: ' + (state.opening ? state.opening.keyIdea : 'развивай фигуры и борись за центр.') + '', []); }
+        var ownVerdict = playerVerdictText();
+        setCoach('book', coachTitle, (ownVerdict ? ownVerdict + ' ' : '') + coachText, []);
+      } else if (item) {
+        if (scoreCp !== null) { setEvalScore(scoreCp, mate); }
+        var verdict = playerVerdictText();
+        var replyLine = 'Тренер ответил ' + item.san + ': ' +
+          describeMove(item, state.game) + '.';
+        var coachColor = state.playerColor === 'w' ? 'b' : 'w';
+        var threatLine = describeThreat(state.game.fen(), coachColor);
+        var tail = threatLine || (state.opening ? 'План дебюта: ' + state.opening.keyIdea : '');
+        setCoach(null, 'Ответ тренера', [verdict, replyLine, tail].filter(Boolean).join(' '), []);
       }
 
       if (scoreCp !== null) { setEvalScore(scoreCp, mate); }
@@ -1291,7 +1399,8 @@
     var prefix = ply % 2 === 0 ? moveNumber + '.' : moveNumber + '...';
     var lossText = res.loss > 0 ? '−' + (res.loss / 100).toFixed(2) : '0.00';
     var lossClass = res.loss > 45 ? '' : ' is-ok';
-    var bestText = res.bestSan && res.bestSan !== res.san ? '<div class="rev-best">Лучше: ' + escapeHtml(res.bestSan) + '</div>' : '';
+    var bestText = res.loss > 0 && res.bestSan && res.bestSan !== res.san
+      ? '<div class="rev-best">Лучше: ' + escapeHtml(res.bestSan) + '</div>' : '';
 
     var row = document.createElement('div');
     row.className = 'rev-row';

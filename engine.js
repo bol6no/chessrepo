@@ -121,10 +121,14 @@
   };
 
   /* Порог потери для классификации, в сантипешках */
+  /* Пороги потери в сантипешках. Подняты относительно «книжных» значений:
+     движок считает на малой глубине, и нормальные развивающие ходы дают
+     30-70 сп «потери» относительно первого выбора. Иначе каждый второй
+     ход помечался бы неточностью. */
   var THRESHOLDS = {
-    easy:   { good: 70, inaccuracy: 160, mistake: 340 },
-    normal: { good: 45, inaccuracy: 110, mistake: 260 },
-    hard:   { good: 25, inaccuracy:  70, mistake: 180 }
+    easy:   { good: 100, inaccuracy: 200, mistake: 400 },
+    normal: { good: 70,  inaccuracy: 150, mistake: 320 },
+    hard:   { good: 45,  inaccuracy: 105, mistake: 240 }
   };
 
   var CLASSIFICATION_RU = {
@@ -204,6 +208,12 @@
      03. СТАТИЧЕСКАЯ ОЦЕНКА
      ========================================================================== */
 
+  function clamp01(v) {
+    if (v < 0) { return 0; }
+    if (v > 1) { return 1; }
+    return v;
+  }
+
   function pstValue(type, color, idx) {
     var table = PST[type];
     if (!table) { return 0; }
@@ -226,6 +236,8 @@
     var rooks = [], queens = 0, heavyMaterial = 0;
     var minorDeveloped = { w: 0, b: 0 };
     var kingIdx = { w: -1, b: -1 };
+    var materialScore = 0;
+    var nonPawnMaterial = 0;
 
     for (var i = 0; i < 64; i++) {
       var ch = board[i];
@@ -235,6 +247,9 @@
       var sign = color === 'w' ? 1 : -1;
 
       score += sign * VALUE[type];
+      materialScore += sign * VALUE[type];
+      if (type === 'n' || type === 'b') { nonPawnMaterial += VALUE[type]; }
+      else if (type === 'r' || type === 'q') { nonPawnMaterial += VALUE[type]; }
       if (type === 'p') {
         score += sign * pstValue('p', color, i);
         pawnFiles[color][i % 8]++;
@@ -272,8 +287,8 @@
 
     /* Развитие лёгких фигур в дебюте */
     if (!endgame) {
-      score += minorDeveloped.w * 12;
-      score -= minorDeveloped.b * 12;
+      score += minorDeveloped.w * 8;
+      score -= minorDeveloped.b * 8;
     }
 
     /* Пешечная структура: сдвоенные и изолированные пешки */
@@ -333,9 +348,16 @@
       if (!cp) { continue; }
       var cColor = isWhitePiece(cp) ? 'w' : 'b';
       var cType = pieceType(cp);
-      var bonus = cType === 'p' ? 14 : 8;
+      var bonus = cType === 'p' ? 8 : 4;
       score += (cColor === 'w' ? bonus : -bonus);
     }
+
+    /* Дебют: позиционные бонусы (PST, центр, развитие) весят меньше.
+       Без этого ровная позиция Пирца показывала +1.5 белым. */
+    var openingPhase = clamp01(nonPawnMaterial / 6400);
+    var positionalFactor = 0.55 + 0.45 * (1 - openingPhase);
+    var positional = score - materialScore;
+    score = materialScore + positional * positionalFactor;
 
     /* Темп: право хода стоит примерно 10 сантипешек */
     score += pos.turn === 'w' ? 10 : -10;
@@ -711,6 +733,10 @@
     var completedDepth = 0;
     var bestMove = rootMoves[0];
     var bestScore = -INF;
+    /* Снимок оценок корневых ходов с последней ЗАВЕРШЁННОЙ итерации.
+       По нему считается реальная потеря хода — одним поиском, без второго,
+       поэтому разбор не зависит от шума между двумя разными вызовами. */
+    var rootSnapshot = [];
 
     for (var depth = 1; depth <= maxDepth; depth++) {
       var alpha = -INF;
@@ -718,6 +744,7 @@
       var depthBest = -INF;
       var depthBestMove = bestMove;
       var localScores = [];
+      var exactRoot = options.exactRoot === true;
 
       /* на следующей итерации снова сортируем по результату предыдущей */
       if (depth > 1) {
@@ -727,7 +754,11 @@
       for (i = 0; i < scored.length; i++) {
         var entry = scored[i];
         game.move(entry.move);
-        var score = -negamax(game, depth - 1, -beta, -alpha, 1);
+        /* В режиме exactRoot окно не сужаем: иначе оценки «не лучших» ходов
+           получаются приблизительными, и потеря хода выглядит как ноль. */
+        var score = exactRoot
+          ? -negamax(game, depth - 1, -INF, INF, 1)
+          : -negamax(game, depth - 1, -beta, -alpha, 1);
         game.undo();
 
         if (searchState.aborted) { break; }
@@ -746,6 +777,19 @@
       completedDepth = depth;
       bestScore = depthBest;
       bestMove = depthBestMove;
+
+      rootSnapshot = [];
+      for (i = 0; i < scored.length; i++) {
+        var se = scored[i];
+        if (!se || se.score === -INF) { continue; }
+        rootSnapshot.push({
+          san: se.move.san,
+          from: se.move.from,
+          to: se.move.to,
+          promotion: se.move.promotion || null,
+          score: se.score
+        });
+      }
 
       /* Мат найден — глубже искать незачем */
       if (Math.abs(bestScore) > MATE_BOUND) { break; }
@@ -774,6 +818,7 @@
     return finalizeResult({
       best: bestMove,
       scoreForMover: bestScore,
+      rootScores: rootSnapshot,
       depth: completedDepth,
       nodes: searchState.nodes,
       lines: lines,
@@ -799,6 +844,7 @@
       depth: res.depth,
       nodes: res.nodes,
       lines: res.lines,
+      rootScores: res.rootScores || [],
       terminal: res.terminal,
       turn: res.turn
     };
@@ -991,7 +1037,7 @@
     var historyMoves = options.history || [];
 
     /* 1. Оценка позиции до хода */
-    var before = search(fenBefore, { depth: depth, timeMs: timeMs });
+    var before = search(fenBefore, { depth: depth, timeMs: timeMs, exactRoot: true });
     var beforeForMover = mover === 'w' ? before.scoreCp : -before.scoreCp;
 
     /* 2. Сам ход */
@@ -1015,8 +1061,34 @@
     var after = search(fenAfter, { depth: afterDepth, timeMs: Math.max(350, timeMs - 200) });
     var afterForMover = mover === 'w' ? after.scoreCp : -after.scoreCp;
 
-    /* 5. Потеря в сантипешках */
-    var loss = beforeForMover - afterForMover;
+    /* 5. Потеря в сантипешках.
+       Считаем от ОДНОГО поиска по позиции ДО хода: разница «лучший ход минус
+       сыгранный». Два независимых поиска (до и после) давали фантомные потери
+       в 50-80 сп на совершенно нормальных ходах. */
+    var playedRootScore = null;
+    if (before.rootScores && before.rootScores.length) {
+      for (var ri = 0; ri < before.rootScores.length; ri++) {
+        var rs = before.rootScores[ri];
+        if (!rs || rs.from !== move.from || rs.to !== move.to) { continue; }
+        if ((rs.promotion || null) !== (move.promotion || null)) { continue; }
+        playedRootScore = rs.score;
+        break;
+      }
+    }
+
+    /* Сыгран лучший ход — потеря ровно ноль, без поправок на окно поиска */
+    if (before.best && before.best.from === move.from && before.best.to === move.to) {
+      playedRootScore = before.scoreForMover;
+    }
+
+    var loss;
+    if (playedRootScore !== null && playedRootScore > -MATE_SCORE / 2) {
+      loss = before.scoreForMover - playedRootScore;
+      /* 12 сп — шум alpha-beta на малых глубинах, не реальная потеря */
+      if (loss > 0 && loss < 20) { loss = 0; }
+    } else {
+      loss = beforeForMover - afterForMover;
+    }
     if (after.terminal === 'checkmate' && afterForMover < 0) { loss = 9999; }
     var clampedLoss = Math.max(0, Math.round(loss));
 
