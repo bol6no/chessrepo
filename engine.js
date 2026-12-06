@@ -22,6 +22,13 @@
 (function (global) {
   'use strict';
 
+  /* Быстрый поиск (searcher.js) — своя генерация ходов вместо chess.js:
+     chess.js 0.10 отдаёт ~1 мс на узел, из-за чего поиск не успевал
+     уйти глубже одного полухода. */
+  var Fast = (typeof global.TempoSearcher !== 'undefined')
+    ? global.TempoSearcher
+    : (typeof require === 'function' ? require('./searcher.js') : null);
+
   /* ==========================================================================
      01. КОНСТАНТЫ
      ========================================================================== */
@@ -369,6 +376,32 @@
   var evalCache = new Map();
   var EVAL_CACHE_LIMIT = 24000;
 
+  /* Оценка прямо с объекта партии: без сборки FEN-строки и повторного разбора.
+     Это была главная причина тормозов: quiescence на каждом узле звал
+     game.fen() и parseFen, из-за чего первый же проход не укладывался в лимит
+     времени и тренер играл на глубине 1 — то есть без просмотра ответа. */
+  var fastBoardBuf = new Array(64);
+  function evaluateGame(game) {
+    var matrix = game.board();
+    var i = 0;
+    for (var r = 0; r < 8; r++) {
+      var row = matrix[r];
+      for (var c = 0; c < 8; c++) {
+        var cell = row[c];
+        if (!cell) { fastBoardBuf[i++] = null; }
+        else { fastBoardBuf[i++] = cell.color === 'w' ? String(cell.type).toUpperCase() : String(cell.type).toLowerCase(); }
+      }
+    }
+    /* Права на рокировку chess.js держит в замыкании и наружу не отдаёт,
+       поэтому выводим их по доске: король дома + ладья в углу. */
+    var rights = '';
+    if (fastBoardBuf[56] === 'R') { rights += 'Q'; }
+    if (fastBoardBuf[63] === 'R') { rights += 'K'; }
+    if (fastBoardBuf[0] === 'r') { rights += 'q'; }
+    if (fastBoardBuf[7] === 'r') { rights += 'k'; }
+    return evaluateBoard({ board: fastBoardBuf, castling: rights, turn: game.turn() });
+  }
+
   function evaluateFen(fen) {
     var cached = evalCache.get(fen);
     if (cached !== undefined) { return cached; }
@@ -617,7 +650,7 @@
     searchState.nodes++;
     if (shouldStop()) { return 0; }
 
-    var standPat = evaluateFen(game.fen());
+    var standPat = evaluateGame(game);
     var sign = game.turn() === 'w' ? 1 : -1;
     var staticScore = standPat * sign;
 
@@ -662,13 +695,13 @@
     searchState.nodes++;
     if (shouldStop()) { return 0; }
 
-    if (game.in_checkmate()) { return -MATE_SCORE + ply; }
-    if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition()) { return 0; }
-
     if (depth <= 0) {
       return quiescence(game, alpha, beta, ply, 4);
     }
 
+    /* Порядок важен для скорости: генерируем ходы один раз и уже по пустому
+       списку понимаем мат/пат. in_checkmate() + in_threefold_repetition()
+       на каждом узле были вторым по стоимости местом после fen(). */
     var moves = game.moves({ verbose: true });
     if (!moves.length) {
       return game.in_check() ? -MATE_SCORE + ply : 0;
@@ -696,134 +729,213 @@
        { best, scoreCp (от белых), scoreForMover, mate, depth, nodes,
          lines: [{san, scoreCp, move}] }
   */
+  /* Оценка для быстрого поиска: та же самая evaluateBoard, только на массиве
+     символов, который searcher.js держит переиспользуемым. */
+  var fastEvalReady = false;
+  function ensureFastEval() {
+    if (fastEvalReady || !Fast || !Fast.setEvaluator) { return; }
+    Fast.setEvaluator(function (boardChars, castlingStr, turnChar) {
+      return evaluateBoard({ board: boardChars, castling: castlingStr, turn: turnChar });
+    });
+    fastEvalReady = true;
+  }
+
+  var PROMO_LETTER = { 2: 'n', 3: 'b', 4: 'r', 5: 'q' };
+
+  /* SAN и объект хода для chess.js строим только на корне — это дешево
+     и даёт приложению привычный формат { from, to, promotion, san }. */
+  function describeRootMove(game, from, to, promo) {
+    var mv = { from: from, to: to };
+    if (promo) { mv.promotion = PROMO_LETTER[promo] || 'q'; }
+    var san = '';
+    try {
+      var copy = newGame(game.fen());
+      var played = copy.move(mv);
+      san = played ? played.san : '';
+    } catch (e) { san = ''; }
+    return { from: from, to: to, promotion: mv.promotion || null, san: san };
+  }
+
+  /*
+     Корневой поиск. Считает быстрый модуль (searcher.js), наружу отдаёт
+     привычный формат: лучший ход в SAN, оценку от белых, варианты.
+  */
   function search(fen, options) {
     options = options || {};
-    var maxDepth = Math.max(1, Math.min(options.depth || 3, 5));
-    var timeLimit = options.timeMs || 650;
-    var nodeLimit = options.maxNodes || 80000;
+    var maxDepth = Math.max(1, Math.min(options.depth || 3, 6));
+    var timeLimit = options.timeMs || 700;
+    var nodeLimit = options.maxNodes || 120000;
 
     var game = newGame(fen || START_FEN);
     var turn = game.turn();
 
-    /* Терминальные позиции */
     if (game.in_checkmate()) {
-      var mateScore = -MATE_SCORE + 1;
       return finalizeResult({
-        best: null, scoreForMover: mateScore, depth: 0, nodes: 0,
+        best: null, scoreForMover: -MATE_SCORE + 1, depth: 0, nodes: 0,
         lines: [], terminal: 'checkmate', turn: turn
       });
     }
-    if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition() || game.insufficient_material()) {
+    if (game.in_draw() || game.in_stalemate() || game.insufficient_material()) {
       return finalizeResult({
         best: null, scoreForMover: 0, depth: 0, nodes: 0,
         lines: [], terminal: 'draw', turn: turn
       });
     }
 
-    resetSearchState(timeLimit, nodeLimit);
+    ensureFastEval();
 
-    var rootMoves = orderMoves(game.moves({ verbose: true }));
-    var scored = [];
-    var i;
-
-    for (i = 0; i < rootMoves.length; i++) {
-      scored.push({ move: rootMoves[i], score: -INF, order: rootMoves[i].__order });
+    /* Запасной путь: если быстрый модуль не подключён, работаем как раньше */
+    if (!Fast) {
+      return legacySearch(fen, options);
     }
 
-    var completedDepth = 0;
-    var bestMove = rootMoves[0];
-    var bestScore = -INF;
-    /* Снимок оценок корневых ходов с последней ЗАВЕРШЁННОЙ итерации.
-       По нему считается реальная потеря хода — одним поиском, без второго,
-       поэтому разбор не зависит от шума между двумя разными вызовами. */
-    var rootSnapshot = [];
+    var pos = Fast.parseFen(game.fen());
+    var searcher = new Fast.Searcher();
+    var raw = searcher.search(pos, {
+      depth: maxDepth,
+      timeMs: timeLimit,
+      maxNodes: nodeLimit
+    });
 
-    for (var depth = 1; depth <= maxDepth; depth++) {
-      var alpha = -INF;
-      var beta = INF;
-      var depthBest = -INF;
-      var depthBestMove = bestMove;
-      var localScores = [];
-      var exactRoot = options.exactRoot === true;
+    if (!raw || !raw.bestMove) {
+      return finalizeResult({
+        best: null, scoreForMover: 0, depth: 0, nodes: raw ? raw.nodes : 0,
+        lines: [], terminal: raw && raw.terminal ? raw.terminal : 'none', turn: turn
+      });
+    }
 
-      /* на следующей итерации снова сортируем по результату предыдущей */
-      if (depth > 1) {
-        scored.sort(function (a, b) { return b.score - a.score; });
-      }
+    var bestFrom = Fast.idxToSq(Fast.mFrom(raw.bestMove));
+    var bestTo = Fast.idxToSq(Fast.mTo(raw.bestMove));
+    var bestPromo = Fast.mPromo(raw.bestMove);
+    var best = describeRootMove(game, bestFrom, bestTo, bestPromo);
 
-      for (i = 0; i < scored.length; i++) {
-        var entry = scored[i];
-        game.move(entry.move);
-        /* В режиме exactRoot окно не сужаем: иначе оценки «не лучших» ходов
-           получаются приблизительными, и потеря хода выглядит как ноль. */
-        var score = exactRoot
-          ? -negamax(game, depth - 1, -INF, INF, 1)
-          : -negamax(game, depth - 1, -beta, -alpha, 1);
-        game.undo();
-
-        if (searchState.aborted) { break; }
-
-        entry.score = score;
-        localScores.push({ move: entry.move, score: score });
-        if (score > depthBest) {
-          depthBest = score;
-          depthBestMove = entry.move;
-        }
-        if (score > alpha) { alpha = score; }
-      }
-
-      if (searchState.aborted && depth > 1) { break; }
-
-      completedDepth = depth;
-      bestScore = depthBest;
-      bestMove = depthBestMove;
-
-      rootSnapshot = [];
-      for (i = 0; i < scored.length; i++) {
-        var se = scored[i];
-        if (!se || se.score === -INF) { continue; }
-        rootSnapshot.push({
-          san: se.move.san,
-          from: se.move.from,
-          to: se.move.to,
-          promotion: se.move.promotion || null,
-          score: se.score
+    /* Варианты: берём посчитанные корневые ходы, оставляя лучший первым */
+    var rootScores = [];
+    var sorted = (raw.rootScores || []).slice().sort(function (a, b) { return b.score - a.score; });
+    var lines = [];
+    for (var i = 0; i < sorted.length; i++) {
+      var rs = sorted[i];
+      var fromSq = Fast.idxToSq(rs.from);
+      var toSq = Fast.idxToSq(rs.to);
+      var promo = Fast.mPromo(rs.mv);
+      var described = describeRootMove(game, fromSq, toSq, promo);
+      rs.from = fromSq;
+      rs.to = toSq;
+      rs.promotion = described.promotion;
+      rs.san = described.san;
+      rootScores.push(rs);
+      if (lines.length < 5) {
+        lines.push({
+          san: described.san,
+          scoreCp: turn === 'w' ? rs.score : -rs.score,
+          scoreForMover: rs.score,
+          /* exact=true — значение посчитано открытым окном. У остальных это
+             граница окна: на неё нельзя опираться при выборе хода. */
+          exact: rs.exact === true,
+          move: { from: fromSq, to: toSq, promotion: described.promotion || undefined, san: described.san }
         });
       }
-
-      /* Мат найден — глубже искать незачем */
-      if (Math.abs(bestScore) > MATE_BOUND) { break; }
-      /* Уже не успеваем — выходим, но с готовым результатом */
-      if (nowMs() - searchState.startTime > timeLimit) { break; }
-    }
-
-    var lines = scored
-      .slice()
-      .sort(function (a, b) { return b.score - a.score; })
-      .slice(0, 3)
-      .map(function (e) { return { san: e.move.san, scoreForMover: e.score, move: e.move }; });
-
-    /* Если сортировка по предыдущей итерации «потеряла» лучший ход */
-    var bestEntry = null;
-    for (i = 0; i < scored.length; i++) {
-      if (scored[i].move.san === bestMove.san && scored[i].move.from === bestMove.from) {
-        bestEntry = scored[i];
-        break;
-      }
-    }
-    if (bestEntry && bestEntry.score !== -INF && bestEntry.score > bestScore) {
-      bestScore = bestEntry.score;
     }
 
     return finalizeResult({
-      best: bestMove,
-      scoreForMover: bestScore,
-      rootScores: rootSnapshot,
-      depth: completedDepth,
-      nodes: searchState.nodes,
+      best: best,
+      scoreForMover: raw.scoreForMover,
+      depth: raw.depth,
+      nodes: raw.nodes,
       lines: lines,
-      terminal: null,
+      rootScores: rootScores,
+      terminal: raw.terminal || null,
       turn: turn
+    });
+  }
+
+  /* Точная оценка ОДНОГО хода (открытое окно). Нужна разбору: в корневом
+     переборе оценки «не лучших» ходов — это границы окна, и потеря хода
+     получалась нулевой, из-за чего зевок ферзя назывался «лучшим ходом». */
+  function scoreMove(fen, move, options) {
+    options = options || {};
+    ensureFastEval();
+    if (!Fast || !move) { return null; }
+    var pos = Fast.parseFen(fen || START_FEN);
+    var fromIdx = Fast.sqToIdx(move.from);
+    var toIdx = Fast.sqToIdx(move.to);
+    if (fromIdx < 0 || toIdx < 0) { return null; }
+    var list = Fast.legalMoves(pos, false);
+    var mv = 0;
+    for (var i = 0; i < list.length; i++) {
+      if (Fast.mFrom(list[i]) === fromIdx && Fast.mTo(list[i]) === toIdx) { mv = list[i]; break; }
+    }
+    if (!mv) { return null; }
+    var searcher = new Fast.Searcher();
+    var depth = Math.max(1, options.depth || 3);
+    var res = searcher.scoreOne(pos, mv, depth, options.timeMs || 800);
+    var scoreWhite = pos.turn === 1 ? res.score : -res.score;
+    var mate = null;
+    if (Math.abs(scoreWhite) > MATE_BOUND) {
+      var plies = MATE_SCORE - Math.abs(scoreWhite);
+      mate = Math.max(1, Math.ceil(plies / 2));
+      if (scoreWhite < 0) { mate = -mate; }
+    }
+    return {
+      scoreForMover: res.score,
+      scoreCp: scoreWhite,
+      mate: mate,
+      nodes: res.nodes,
+      aborted: res.aborted,
+      depth: depth
+    };
+  }
+
+  /* Старый поиск на chess.js — оставлен как аварийный путь */
+  function legacySearch(fen, options) {
+    options = options || {};
+    var maxDepth = Math.max(1, Math.min(options.depth || 3, 5));
+    var timeLimit = options.timeMs || 650;
+    var nodeLimit = options.maxNodes || 80000;
+    var game = newGame(fen || START_FEN);
+    var turn = game.turn();
+    resetSearchState(timeLimit, nodeLimit);
+    var rootMoves = orderMoves(game.moves({ verbose: true }));
+    var scored = [];
+    for (var i = 0; i < rootMoves.length; i++) {
+      scored.push({ move: rootMoves[i], score: -INF, order: rootMoves[i].__order });
+    }
+    var bestMove = rootMoves[0];
+    var bestScore = -INF;
+    for (var depth = 1; depth <= maxDepth; depth++) {
+      var alpha = -INF;
+      var depthBest = -INF;
+      var depthBestMove = bestMove;
+      for (var j = 0; j < scored.length; j++) {
+        var entry = scored[j];
+        game.move(entry.move);
+        var score = -negamax(game, depth - 1, -INF, INF, 1);
+        game.undo();
+        if (searchState.aborted) { break; }
+        entry.score = score;
+        if (score > depthBest) { depthBest = score; depthBestMove = entry.move; }
+        if (score > alpha) { alpha = score; }
+      }
+      if (searchState.aborted && depth > 1) { break; }
+      bestScore = depthBest;
+      bestMove = depthBestMove;
+      if (Date.now() > searchState.startTime + timeLimit) { break; }
+    }
+    var lines = scored.slice().sort(function (a, b) { return b.score - a.score; }).slice(0, 4).map(function (e) {
+      return {
+        san: e.move.san,
+        scoreCp: turn === 'w' ? e.score : -e.score,
+        scoreForMover: e.score,
+        move: e.move
+      };
+    });
+    return finalizeResult({
+      best: bestMove, scoreForMover: bestScore, depth: maxDepth, nodes: searchState.nodes,
+      lines: lines,
+      rootScores: scored.map(function (e) {
+        return { san: e.move.san, from: e.move.from, to: e.move.to, promotion: e.move.promotion || null, score: e.score };
+      }),
+      terminal: null, turn: turn
     });
   }
 
@@ -1066,15 +1178,15 @@
        сыгранный». Два независимых поиска (до и после) давали фантомные потери
        в 50-80 сп на совершенно нормальных ходах. */
     var playedRootScore = null;
-    if (before.rootScores && before.rootScores.length) {
-      for (var ri = 0; ri < before.rootScores.length; ri++) {
-        var rs = before.rootScores[ri];
-        if (!rs || rs.from !== move.from || rs.to !== move.to) { continue; }
-        if ((rs.promotion || null) !== (move.promotion || null)) { continue; }
-        playedRootScore = rs.score;
-        break;
-      }
-    }
+    /* Точная оценка именно сыгранного хода — открытым окном.
+       Раньше здесь бралась оценка из корневого перебора, а это ГРАНИЦА окна
+       (обычно значение лучшего хода), поэтому потеря выходила нулевой и
+       зевок ферзя классифицировался как «лучший ход». */
+    var exactPlayed = scoreMove(fenBefore, move, {
+      depth: Math.max(1, depth - 1),
+      timeMs: Math.max(400, timeMs)
+    });
+    if (exactPlayed) { playedRootScore = exactPlayed.scoreForMover; }
 
     /* Сыгран лучший ход — потеря ровно ноль, без поправок на окно поиска */
     if (before.best && before.best.from === move.from && before.best.to === move.to) {
@@ -1337,6 +1449,7 @@
     indexToSquare: indexToSquare,
 
     search: search,
+    scoreMove: scoreMove,
     bestMove: bestMove,
     reviewMove: reviewMove,
     classify: classify,

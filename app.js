@@ -1203,8 +1203,8 @@
           fenBefore,
           { from: item.from, to: item.to, promotion: item.promotion },
           {
-            depth: 3,
-            timeMs: 620,
+            depth: 4,
+            timeMs: 900,
             strictness: settings.level,
             isBook: book.inBook,
             bookData: book.data,
@@ -1328,14 +1328,17 @@
      Всегда с подлежащим — иначе непонятно, кто кому грозит. */
   function threatLine(fenAfterReply) {
     var coachColor = state.playerColor === 'w' ? 'b' : 'w';
-    var his = bestLooseCapture(fenAfterReply, coachColor);
-    if (his) {
-      return 'Тренер грозит взять ' + (PIECE_WORD[his.captured] || 'фигуру') + ' на ' + his.to + '.';
-    }
+    /* Ход всё-таки твой: сначала смотрим, что можешь забрать ты, и только
+       если ничего — говорим об угрозе тренера. Иначе получалось «тренер
+       грозит взять ферзя», хотя этот ферзь сам под боем. */
     var mine = bestLooseCapture(fenAfterReply, state.playerColor);
     if (mine) {
       return 'У тебя есть взятие: ' + mine.san + ' — забираешь ' +
         (PIECE_WORD[mine.captured] || 'фигуру') + ' на ' + mine.to + '.';
+    }
+    var his = bestLooseCapture(fenAfterReply, coachColor);
+    if (his) {
+      return 'Тренер грозит взять ' + (PIECE_WORD[his.captured] || 'фигуру') + ' на ' + his.to + '.';
     }
     return '';
   }
@@ -1449,10 +1452,13 @@
       }
 
       if (!move) {
-        var depth = settings.level === 'hard' ? 3 : 2;
+        /* Быстрый поиск считает глубину 4 за ~200 мс. Глубина 1–2 (как было
+           раньше) — это игра без просмотра ответа: именно так движок и
+           подставлял ферзя, оценивая позицию как «небольшое преимущество». */
+        var depth = settings.level === 'hard' ? 4 : 3;
         var result = null;
         try {
-          result = Engine.search(fen, { depth: depth, timeMs: 520, maxNodes: 42000 });
+          result = Engine.search(fen, { depth: depth, timeMs: 900, maxNodes: 200000 });
         } catch (e) { result = null; }
 
         if (result && result.best) {
@@ -1461,8 +1467,13 @@
           mate = result.mate;
           if (settings.level !== 'hard' && result.lines && result.lines.length > 1) {
             var top = result.lines[0].scoreForMover;
+            /* Раньше сюда попадали ходы на 0.55 пешки хуже лучшего — этого
+               достаточно, чтобы отдать фигуру. 25 сп — только «почти равные». */
+            /* Только ходы с ТОЧНОЙ оценкой: у остальных в lines лежит граница
+               окна, которая совпадает с оценкой лучшего хода — из-за этого в
+               «пул равных» попадал любой зевок, и тренер отдавал ферзя. */
             var pool = result.lines.filter(function (l) {
-              return l.scoreForMover >= top - 55;
+              return l.exact === true && l.scoreForMover >= top - 25;
             });
             if (pool.length > 1) {
               var pick = pool[Math.floor(Math.random() * pool.length)];
@@ -1934,7 +1945,7 @@
     setTimeout(function () {
       var res = null;
       try {
-        res = Engine.search(state.game.fen(), { depth: 3, timeMs: 750, maxNodes: 60000 });
+        res = Engine.search(state.game.fen(), { depth: 4, timeMs: 900, maxNodes: 200000 });
       } catch (e) { res = null; }
       setThinking(false);
 
