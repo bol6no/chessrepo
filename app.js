@@ -657,7 +657,7 @@
         variantsHtml += '</span>';
       }
       html += '<button class="op-card' + (group.list.length > 1 ? ' op-card--family' : '') + '" type="button" data-id="' + escapeHtml(head.id) + '">' +
-        '<span class="op-board"><svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-' + icon + '"></use></svg></span>' +
+        '<span class="op-board"><svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-' + icon + '" xlink:href="#pc-' + icon + '"></use></svg></span>' +
         '<span class="op-body">' +
           '<span class="op-name">' + escapeHtml(group.title) + '</span>' +
           '<span class="op-meta">' +
@@ -1223,7 +1223,7 @@
     /* Разово объясняем, где тренажёр: иконка-мишень в шапке партии */
     if (dom.coachText && !store.drillHintSeen) {
       dom.coachText.innerHTML = escapeHtml(op.keyIdea) +
-        '<span class="coach-tip"><svg class="icon" viewBox="0 0 24 24"><use href="#i-target"></use></svg>' +
+        '<span class="coach-tip"><svg class="icon" viewBox="0 0 24 24"><use href="#i-target" xlink:href="#i-target"></use></svg>' +
         'Тренажёр: иконка мишени сверху — линия и ветки по памяти</span>';
       store.drillHintSeen = true;
       saveStore();
@@ -1544,7 +1544,7 @@
       var html = '';
       for (var j = 0; j < list.length; j++) {
         var code = (color === 'w' ? 'b' : 'w') + list[j].toUpperCase();
-        html += '<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-' + code + '"></use></svg>';
+        html += '<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-' + code + '" xlink:href="#pc-' + code + '"></use></svg>';
       }
       /* материальный перевес */
       var sum = 0;
@@ -2788,7 +2788,7 @@
     if (dom.overTitle) { dom.overTitle.textContent = title; }
     if (dom.overSub) { dom.overSub.textContent = sub; }
     if (dom.overIcon) {
-      dom.overIcon.innerHTML = '<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-' + icon + '"></use></svg>';
+      dom.overIcon.innerHTML = '<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-' + icon + '" xlink:href="#pc-' + icon + '"></use></svg>';
     }
     if (dom.overAccuracy) { dom.overAccuracy.textContent = acc === null ? '—' : String(acc); }
     if (dom.overAvg) { dom.overAvg.textContent = reviews.length ? '−' + (avgLoss / 100).toFixed(2) : '—'; }
