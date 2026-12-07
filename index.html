@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="Шахматный тренажёр дебютов с разбором ходов в стиле Game Review" />
   <title>Темпо — тренер по дебютам</title>
-  <link rel="stylesheet" href="styles.css?v=20261208d" />
+  <link rel="stylesheet" href="styles.css?v=20261208e" />
   <script>
   /* Страховка от «белого экрана».
      Если приложение вообще не отрисовалось — на весь экран понятная плашка.
@@ -435,47 +435,43 @@
       </div>
 
       <div class="setup-bar" id="setupBar">
-      <div class="section">
-        <div class="section-head">
-          <h2>За кого играем</h2>
-        </div>
-        <div class="segmented" id="segColor">
-          <button class="seg is-active" type="button" data-color="w">
-            <span class="seg-piece"><svg viewBox="0 0 45 45"><use href="#pc-wP" xlink:href="#pc-wP" /></svg></span>
-            <span>Белые</span>
-          </button>
-          <button class="seg" type="button" data-color="b">
-            <span class="seg-piece"><svg viewBox="0 0 45 45"><use href="#pc-bP" xlink:href="#pc-bP" /></svg></span>
-            <span>Чёрные</span>
-          </button>
-          <button class="seg" type="button" data-color="random">
-            <span class="seg-piece"><svg viewBox="0 0 45 45"><use href="#pc-wN" xlink:href="#pc-wN" /></svg></span>
-            <span>Случайно</span>
-          </button>
+        <div class="setup-card">
+          <div class="setup-line">
+            <span class="setup-label">Играю</span>
+            <div class="segmented segmented--sm" id="segColor">
+              <button class="seg is-active" type="button" data-color="w">
+                <span class="seg-piece"><svg viewBox="0 0 45 45"><use href="#pc-wP" xlink:href="#pc-wP" /></svg></span>
+                <span>Белые</span>
+              </button>
+              <button class="seg" type="button" data-color="b">
+                <span class="seg-piece"><svg viewBox="0 0 45 45"><use href="#pc-bP" xlink:href="#pc-bP" /></svg></span>
+                <span>Чёрные</span>
+              </button>
+              <button class="seg" type="button" data-color="random">
+                <span class="seg-piece"><svg viewBox="0 0 45 45"><use href="#pc-wN" xlink:href="#pc-wN" /></svg></span>
+                <span>Случайно</span>
+              </button>
+            </div>
+          </div>
+          <div class="setup-line">
+            <span class="setup-label">Режим</span>
+            <div class="segmented segmented--sm" id="modeSeg">
+              <button class="seg is-active" type="button" data-mode="train">
+                <svg class="icon" viewBox="0 0 24 24"><use href="#i-book" xlink:href="#i-book" /></svg>
+                <span>Тренировка</span>
+              </button>
+              <button class="seg" type="button" data-mode="sparring">
+                <svg class="icon" viewBox="0 0 24 24"><use href="#i-swords" xlink:href="#i-swords" /></svg>
+                <span>Спарринг</span>
+              </button>
+            </div>
+          </div>
+          <p class="setup-hint" id="modeHint">Теория по базе: подсказки и план на каждый ход, движок молчит.</p>
         </div>
       </div>
 
-      <div class="section">
-        <div class="section-head">
-          <h2>Режим</h2>
-        </div>
-        <div class="mode-grid">
-          <button class="mode-card is-active" type="button" data-mode="train">
-            <span class="mode-ico"><svg class="icon" viewBox="0 0 24 24"><use href="#i-book" xlink:href="#i-book" /></svg></span>
-            <span class="mode-title">Тренировка дебюта</span>
-            <span class="mode-desc">Теория по базе с подсказками и планом на каждый ход</span>
-          </button>
-          <button class="mode-card" type="button" data-mode="sparring">
-            <span class="mode-ico"><svg class="icon" viewBox="0 0 24 24"><use href="#i-swords" xlink:href="#i-swords" /></svg></span>
-            <span class="mode-title">Спарринг с разбором</span>
-            <span class="mode-desc">Свободная игра против тренера с оценкой ходов</span>
-          </button>
-        </div>
-      </div>
-      </div>
-
-      <div class="section">
-        <div class="section-head">
+      <div class="section section--openings">
+        <div class="section-head section-head--sticky">
           <h2>Дебюты</h2>
           <span class="counter" id="openingsCount">0</span>
         </div>
@@ -492,6 +488,7 @@
           <button class="chip is-active" type="button" data-filter="all">Все</button>
           <button class="chip" type="button" data-filter="w">За белых</button>
           <button class="chip" type="button" data-filter="b">За чёрных</button>
+          <button class="chip" type="button" data-filter="gambit">Гамбиты</button>
         </div>
 
         <div class="openings-list" id="openingsList"></div>
@@ -558,8 +555,13 @@
         <div class="rush-board-shell">
           <div class="board" id="rushBoard"></div>
         </div>
+        <div class="rush-who" id="rushWho"><i class="dot"></i><span>Ты играешь белыми</span></div>
         <div class="rush-feed" id="rushFeed">Твой ход</div>
         <div class="rush-rating" id="rushRating"></div>
+        <div class="rush-actions">
+          <button class="btn btn-ghost btn-sm" id="btnRushSkip" type="button">Пропустить</button>
+          <button class="btn btn-ghost btn-sm" id="btnRushFlip" type="button">Перевернуть</button>
+        </div>
       </div>
 
       <div class="rush-over" data-rush-view="over" hidden>
@@ -929,12 +931,12 @@
   <div class="toast" id="toast" hidden></div>
 </div>
 
-<script src="vendor/chess.min.js?v=20261208d"></script>
-<script src="openings.js?v=20261208d"></script>
-<script src="searcher.js?v=20261208d"></script>
-  <script src="engine.js?v=20261208d"></script>
-  <script src="tactics.js?v=20261208d"></script>
-<script src="rush.js?v=20261208d"></script>
-  <script src="app.js?v=20261208d"></script>
+<script src="vendor/chess.min.js?v=20261208e"></script>
+<script src="openings.js?v=20261208e"></script>
+<script src="searcher.js?v=20261208e"></script>
+  <script src="engine.js?v=20261208e"></script>
+  <script src="tactics.js?v=20261208e"></script>
+<script src="rush.js?v=20261208e"></script>
+  <script src="app.js?v=20261208e"></script>
 </body>
 </html>

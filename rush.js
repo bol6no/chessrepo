@@ -16,6 +16,9 @@ var Rush = (function () {
 
   var state = {
     screen: 'intro',       /* intro | play | over */
+    flip: false,           /* доска снизу тем цветом, которым играешь ты */
+    flipManual: null,      /* если игрок перевернул доску сам — уважаем выбор */
+    playerColor: 'w',
     leagueMode: 'rush',    /* rush | trainer */
     level: 'normal',
     seconds: 60,
@@ -140,8 +143,14 @@ var Rush = (function () {
     if (!dom.board) { return; }
     dom.board.innerHTML = '';
     state.squares = {};
-    for (var r = 0; r < 8; r++) {
-      for (var c = 0; c < 8; c++) {
+    /* Порядок вставки и есть поворот доски: клетки идут сверху вниз,
+       поэтому при игре за чёрных начинаем с a1. */
+    var rows = state.flip ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+    var cols = state.flip ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+    for (var ri = 0; ri < 8; ri++) {
+      for (var ci = 0; ci < 8; ci++) {
+        var r = rows[ri];
+        var c = cols[ci];
         var name = FILES[c] + (8 - r);
         var sq = document.createElement('div');
         sq.className = 'sq ' + (isLight(c, r) ? 'light' : 'dark');
@@ -277,6 +286,15 @@ var Rush = (function () {
     }
   }
 
+  function updateWho() {
+    if (!dom.who) { return; }
+    dom.who.classList.toggle('is-black', state.playerColor === 'b');
+    var label = dom.who.querySelector('span');
+    if (label) {
+      label.textContent = state.playerColor === 'b' ? 'Ты играешь чёрными' : 'Ты играешь белыми';
+    }
+  }
+
   function feed(text, cls) {
     if (!dom.feed) { return; }
     dom.feed.textContent = text;
@@ -311,13 +329,61 @@ var Rush = (function () {
     state.first = null;
     state.selected = null;
     state.locked = false;
+
+    /* Половина задач — за чёрных. Доска обязана развернуться, иначе
+       непонятно, за кого играешь и куда идут фигуры. */
+    state.playerColor = state.game.turn();
+    var flip = state.flipManual === null ? (state.playerColor === 'b') : state.flipManual;
+    if (flip !== state.flip) {
+      state.flip = flip;
+      buildBoard();
+    }
+    updateWho();
     renderBoard();
     feed('Твой ход · найди тактику', '');
     refreshHud();
   }
 
+  /* Пропуск задачи: без потери жизни, но и без очков — серия сгорает */
+  function skip() {
+    if (state.screen !== 'play' || state.locked) { return; }
+    var p = state.puzzle;
+    state.locked = true;
+    state.streak = 0;
+    state.selected = null;
+    if (p) { feed('Пропуск · здесь было ' + p.san, 'bad'); }
+    showSolution();
+    refreshHud();
+    setTimeout(function () {
+      if (state.screen !== 'play') { return; }
+      state.locked = false;
+      nextPuzzle();
+    }, 900);
+  }
+
+  function flipBoard() {
+    state.flip = !state.flip;
+    state.flipManual = state.flip;
+    buildBoard();
+    renderBoard();
+    haptic('light');
+  }
+
+  /* Игрок ушёл с экрана — забег закрываем, а не считаем таймер в фоне */
+  function leave() {
+    if (state.screen === 'play') {
+      if (state.timeLeft > 0) { finish('Забег прерван'); }
+      else { finish('Время вышло'); }
+      return;
+    }
+    clearInterval(state.timerId);
+    state.timerId = null;
+    state.locked = false;
+  }
+
   /* ---------- партия штурма ---------- */
   function start() {
+    state.flipManual = null;
     state.score = 0;
     state.solved = 0;
     state.streak = 0;
@@ -499,6 +565,8 @@ var Rush = (function () {
       var best = localStorage.getItem('tempo.rush.best') || '0';
       dom.bestScore.textContent = best;
     }
+    state.locked = false;
+    updateWho();
     if (window.showScreen) { window.showScreen('rush'); }
   }
 
@@ -519,6 +587,7 @@ var Rush = (function () {
       lives: $('#rushLives'),
       feed: $('#rushFeed'),
       rating: $('#rushRating'),
+      who: $('#rushWho'),
       overScore: $('#rushOverScore'),
       overSolved: $('#rushOverSolved'),
       overStreak: $('#rushOverStreak'),
@@ -560,6 +629,8 @@ var Rush = (function () {
     }
 
     on($('#btnRushStart'), 'click', start);
+    on($('#btnRushSkip'), 'click', skip);
+    on($('#btnRushFlip'), 'click', flipBoard);
     on($('#btnRushAgain'), 'click', start);
     on($('#btnRushLeague'), 'click', league);
     on($('#btnLeagueRefresh'), 'click', renderLeague);
@@ -595,6 +666,9 @@ var Rush = (function () {
   return {
     open: open,
     league: league,
+    leave: leave,
+    skip: skip,
+    flip: flipBoard,
     init: init,
     state: state,
     award: award,

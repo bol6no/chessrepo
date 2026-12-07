@@ -626,6 +626,7 @@
     var index = {};
     for (var g = 0; g < items.length; g++) {
       var item = items[g];
+      if (!item) { continue; }
       var fam = item.family || item.name;
       if (!index[fam]) {
         index[fam] = { title: fam, list: [] };
@@ -1292,8 +1293,12 @@
     var sq = el.closest ? el.closest('.sq') : null;
     if (!sq) {
       var container = dom.boardContainer;
-      if (container && container.contains(el)) {
-        var rect = container.getBoundingClientRect();
+      var rect0 = container ? container.getBoundingClientRect() : null;
+      var near = rect0 &&
+        x >= rect0.left - 10 && x <= rect0.right + 10 &&
+        y >= rect0.top - 10 && y <= rect0.bottom + 10;
+      if (container && (container.contains(el) || near)) {
+        var rect = rect0;
         var col = Math.floor(((x - rect.left) / rect.width) * 8);
         var row = Math.floor(((y - rect.top) / rect.height) * 8);
         if (col < 0 || col > 7 || row < 0 || row > 7) { return null; }
@@ -2900,6 +2905,8 @@
       openingSearch: $('#openingSearch'),
       searchClear: $('#searchClear'),
       openingFilters: $('#openingFilters'),
+      modeSeg: $('#modeSeg'),
+      modeHint: $('#modeHint'),
       openingsList: $('#openingsList'),
       openingsEmpty: $('#openingsEmpty'),
       openingsCount: $('#openingsCount'),
@@ -3155,7 +3162,7 @@
 
     on(dom.btnBack, 'click', function () {
       if (state.screen === 'rush' || state.screen === 'league') {
-        if (window.Rush && window.Rush.state) { clearInterval(window.Rush.state.timerId); }
+        if (window.Rush && window.Rush.leave) { window.Rush.leave(); }
         showScreen('home');
         return;
       }
@@ -3186,14 +3193,21 @@
       });
     }
 
-    /* Режим */
-    $$('.mode-card').forEach(function (card) {
-      card.addEventListener('click', function () {
-        state.mode = card.dataset.mode;
-        $$('.mode-card').forEach(function (c) { c.classList.toggle('is-active', c === card); });
+    /* Режим: компактный переключатель вместо двух больших карточек */
+    if (dom.modeSeg) {
+      dom.modeSeg.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('.seg') : null;
+        if (!btn) { return; }
+        state.mode = btn.dataset.mode;
+        $$('.seg', dom.modeSeg).forEach(function (b) { b.classList.toggle('is-active', b === btn); });
+        if (dom.modeHint) {
+          dom.modeHint.textContent = state.mode === 'sparring'
+            ? 'Свободная игра против тренера: движок оценивает каждый твой ход.'
+            : 'Теория по базе: подсказки и план на каждый ход, движок молчит.';
+        }
         haptic('select');
       });
-    });
+    }
 
     /* Поиск */
     on(dom.openingSearch, 'input', function () {
