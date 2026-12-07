@@ -218,6 +218,7 @@
 
   var state = {
     screen: 'home',
+    turn: 0,              /* растёт при любом откате: старые таймеры хода гаснут */
     mode: 'train',
     sideChoice: 'w',
     opening: null,
@@ -855,6 +856,7 @@
   }
 
   function exitDrill() {
+    state.turn++;
     if (!state.drill) { return; }
     state.drill = null;
     document.body.classList.remove('is-drill');
@@ -974,7 +976,9 @@
           window.Rush.award(25);
         }
       }
+      var gLine = state.turn;
       setTimeout(function () {
+        if (state.turn !== gLine) { return; }
         if (state.drill && state.drill.mode === 'line') { drillAdvance(); }
       }, 1250);
       return;
@@ -994,6 +998,7 @@
 
   function drillUndo() {
     if (!state.history.length || !state.game) { return; }
+    state.turn++;
     state.game.undo();
     state.history.pop();
     state.viewIndex = state.history.length;
@@ -1137,7 +1142,9 @@
       state.coachFull = '';
       haptic('success');
       drillRender();
+      var gBranch = state.turn;
       setTimeout(function () {
+        if (state.turn !== gBranch) { return; }
         if (!state.drill || state.drill.mode !== 'branch') { return; }
         drillLoadBranch(state.drill.index + 1);
       }, 1900);
@@ -1173,6 +1180,7 @@
   }
 
   function startGame(openingId, silent) {
+    state.turn++;
     var op = Openings.byId(openingId);
     if (!op) { return; }
     if (state.drill) {
@@ -1243,7 +1251,11 @@
 
     /* Если играем за чёрных — тренер делает первый ход */
     if (state.playerColor === 'b') {
-      setTimeout(function () { engineReply(); }, 420);
+      var gEng = state.turn;
+      setTimeout(function () {
+        if (state.turn !== gEng) { return; }
+        engineReply();
+      }, 420);
     }
     updateTurnIndicators();
   }
@@ -1517,7 +1529,11 @@
     if (state.drill && !options.engine) {
       if (item.color === state.playerColor) {
         var drillItem = item;
-        setTimeout(function () { drillAfterPlayerMove(drillItem); }, 45);
+        var gDrill = state.turn;
+        setTimeout(function () {
+          if (state.turn !== gDrill) { return; }
+          drillAfterPlayerMove(drillItem);
+        }, 45);
       }
       return item;
     }
@@ -1525,7 +1541,11 @@
     /* Разбор запускаем только для хода игрока (и только если это не ветка дерева) */
     if (item.color === state.playerColor && !options.engine && !options.noReview) {
       var self = item;
-      setTimeout(function () { requestReview(self); }, 60);
+      var gRev = state.turn;
+      setTimeout(function () {
+        if (state.turn !== gRev) { return; }
+        requestReview(self);
+      }, 60);
     } else if (options.engine) {
       setTimeout(function () {
         if (state.game && state.game.game_over()) { finishGame(); }
@@ -2105,6 +2125,7 @@
   /* Откат «вольного» хода вместе с ответом тренера, если он уже успел */
   function undoLastPlayerMove() {
     if (!state.game || !state.history.length) { return; }
+    state.turn++;
     var guard = 0;
     while (state.history.length && state.history[state.history.length - 1].color !== state.playerColor && guard < 4) {
       state.game.undo();
@@ -2521,6 +2542,7 @@
      ========================================================================== */
 
   function goTo(ply) {
+    state.turn++;
     if (!state.game) { return; }
     var target = clamp(ply, 0, state.history.length);
     state.viewIndex = target;
