@@ -150,7 +150,8 @@
     sound: true,
     anim: true,
     board: 'green',
-    level: 'normal'
+    level: 'normal',
+    pieces: 'gioco'
   };
 
   var settings = Object.assign({}, DEFAULT_SETTINGS);
@@ -1145,6 +1146,7 @@
 
     buildBoard();
     renderBoard();
+    updateUndoState();
     resetReviewPanel();
     renderTree();
     renderMoves();
@@ -1431,6 +1433,7 @@
     updateCaptured();
     updateNavButtons();
     updateTurnIndicators();
+    updateUndoState();
     renderMoves();
 
     if (applied.captured) { haptic('capture'); playSound('capture'); }
@@ -1609,7 +1612,17 @@
         /* Ход вне книги: движок молчит про «нормально», говорим как есть */
         var step = state.opening.moves[ply];
         item.classification = 'deviation';
-        item.review = res;
+        /* Кладём в историю уже готовый объект: иначе при перестройке списка
+           (после отмены хода) строка снова рисовалась как «Лучший ход». */
+        item.review = Object.assign({}, res, {
+          classification: 'deviation',
+          sign: '✕',
+          title: 'Не по теории',
+          text: 'линия играет ' + step.san,
+          loss: 0,
+          san: (res && res.san) || item.san,
+          bestSan: step.san
+        });
         setEvalScore(res.scoreAfter, res.mateAfter);
         applyDeviationCoach(item, step);
         addReviewRow(ply, {
@@ -2040,7 +2053,9 @@
     updateCaptured();
     updateNavButtons();
     updateTurnIndicators();
+    updateUndoState();
     updateTreeProgress();
+    rebuildReviewRows();
     setCoachNeutral('Ход возвращён', 'Сыграй по линии или продолжай — но помни: вне книги это уже свободная игра.', []);
     haptic('select');
   }
@@ -2082,6 +2097,20 @@
     updateReviewSummary();
   }
 
+  /* Полная перестройка списка разбора из истории: нужно после отмены хода,
+     иначе в панели остаются строки за ходы, которых уже нет. */
+  function rebuildReviewRows() {
+    if (!dom.reviewList) { return; }
+    dom.reviewList.innerHTML = '<div class="panel-empty">Пока нет ходов. Сделай первый ход — и здесь появится полный разбор партии.</div>';
+    for (var i = 0; i < state.history.length; i++) {
+      var h = state.history[i];
+      if (h.review && h.color === state.playerColor) {
+        addReviewRow(i, h.review);
+      }
+    }
+    updateReviewSummary();
+  }
+
   function resetReviewPanel() {
     if (dom.reviewList) {
       dom.reviewList.innerHTML = '<div class="panel-empty">Пока нет ходов. Сделай первый ход — и здесь появится полный разбор партии.</div>';
@@ -2090,9 +2119,17 @@
   }
 
   function playerReviews() {
-    return state.history
-      .map(function (h) { return h.review; })
-      .filter(function (r) { return r && r.ok && r.color === state.playerColor; });
+    var out = [];
+    state.history.forEach(function (h, i) {
+      if (!h.review || !h.review.ok || h.color !== state.playerColor) { return; }
+      /* copy: у хода вне книги классификация живёт в истории ('deviation'),
+         иначе он считался «лучшим» по версии движка */
+      var r = Object.assign({}, h.review);
+      if (h.classification) { r.classification = h.classification; }
+      r.ply = i;
+      out.push(r);
+    });
+    return out;
   }
 
   function computeAccuracy(reviews) {
@@ -2214,11 +2251,54 @@
     requestAnimationFrame(fitBoard);
   }
 
-  function switchTab(name) {
-    if (state.panelsOpen && state.activeTab === name) {
-      closePanels();
-      return;
+  /* ==========================================================================
+     НАБОРЫ ФИГУР
+     Спрайт `pc-*` — то, что видят все <use> в разметке. При смене набора мы
+     просто переливаем внутрь этих символов содержимое выбранного набора,
+     поэтому остальной код трогать не нужно.
+     ========================================================================== */
+
+  var PIECE_CODES = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'];
+  var classicPieces = null;      /* исходное содержимое «Классики» */
+
+  function applyPieceSet(name) {
+    var set = name || 'classic';
+    var first = document.getElementById('pc-wK');
+    if (!first) { return; }
+
+    if (!classicPieces) {
+      classicPieces = {};
+      PIECE_CODES.forEach(function (code) {
+        var sym = document.getElementById('pc-' + code);
+        if (sym) { classicPieces[code] = sym.innerHTML; }
+      });
     }
+
+    PIECE_CODES.forEach(function (code) {
+      var target = document.getElementById('pc-' + code);
+      if (!target) { return; }
+      if (set === 'classic') {
+        if (classicPieces[code]) { target.innerHTML = classicPieces[code]; }
+        target.setAttribute('viewBox', '0 0 45 45');
+        return;
+      }
+      var src = document.getElementById('set-' + set + '-' + code);
+      if (!src) { return; }
+      target.innerHTML = src.innerHTML;
+      target.setAttribute('viewBox', src.getAttribute('viewBox') || '0 0 45 45');
+    });
+
+    $$('.piece-set', dom.pieceSetsPicker).forEach(function (btn) {
+      btn.classList.toggle('is-active', btn.dataset.set === set);
+    });
+
+    if (state.drill) { drillRender(); }
+    renderBoard();
+  }
+
+  function switchTab(name) {
+    /* Повторный тап по тому же табу раньше закрывал панель — со стороны это
+       выглядело как «нажал дважды и разбор пропал». Теперь панель остаётся. */
     state.panelsOpen = true;
     state.activeTab = name;
     $$('.tab', dom.gameTabs).forEach(function (t) {
@@ -2501,6 +2581,105 @@
      11. ЗАВЕРШЕНИЕ ПАРТИИ
      ========================================================================== */
 
+  /* ==========================================================================
+     ИТОГИ ПАРТИИ — как в Chess.com: сколько каких ходов и что упущено
+     ========================================================================== */
+
+  var CLASS_ORDER = [
+    { key: 'brilliant', sign: '!!', label: 'Блестящие' },
+    { key: 'great', sign: '!', label: 'Отличные' },
+    { key: 'best', sign: '★', label: 'Лучшие' },
+    { key: 'book', sign: '§', label: 'По книге' },
+    { key: 'good', sign: '✓', label: 'Хорошие' },
+    { key: 'inaccuracy', sign: '?!', label: 'Неточности' },
+    { key: 'mistake', sign: '?', label: 'Ошибки' },
+    { key: 'blunder', sign: '??', label: 'Зевки' },
+    { key: 'deviation', sign: '✕', label: 'Вне теории' }
+  ];
+
+  function classCounts(reviews) {
+    var counts = {};
+    for (var i = 0; i < CLASS_ORDER.length; i++) { counts[CLASS_ORDER[i].key] = 0; }
+    counts.deviation = 0;
+    reviews.forEach(function (r) {
+      var k = r.classification || 'good';
+      if (counts[k] === undefined) { counts[k] = 0; }
+      counts[k]++;
+    });
+    return counts;
+  }
+
+  /* Упущенные возможности: ходы, где была лучшая линия, а сыграно хуже */
+  function missedChances(reviews) {
+    return reviews
+      .filter(function (r) { return r.loss >= 90 && r.bestSan && r.bestSan !== r.san; })
+      .sort(function (a, b) { return b.loss - a.loss; });
+  }
+
+  function moveNumberLabel(ply) {
+    var n = Math.floor(ply / 2) + 1;
+    return state.playerColor === 'w' ? n + '.' : n + '...';
+  }
+
+  function renderGameSummary(reviews) {
+    var counts = classCounts(reviews);
+
+    if (dom.overCounts) {
+      var html = '';
+      CLASS_ORDER.forEach(function (c) {
+        var n = counts[c.key] || 0;
+        html += '<span class="over-count' + (n ? '' : ' is-zero') + '">' +
+          '<i class="oc-sign oc--' + c.key + '">' + c.sign + '</i>' +
+          '<b>' + n + '</b><small>' + c.label + '</small></span>';
+      });
+      dom.overCounts.innerHTML = html;
+    }
+
+    var missed = missedChances(reviews);
+    if (!dom.overMissed || !dom.overMissedList) { return; }
+
+    if (!missed.length) {
+      dom.overMissed.hidden = true;
+      return;
+    }
+    dom.overMissed.hidden = false;
+
+    var total = missed.reduce(function (sum, r) { return sum + r.loss; }, 0);
+    if (dom.overMissedSum) {
+      dom.overMissedSum.textContent = missed.length + ' · ' + (total / 100).toFixed(1) + ' пешки';
+    }
+
+    var listHtml = '';
+    missed.slice(0, 4).forEach(function (r) {
+      listHtml += '<button class="miss-row" type="button" data-ply="' + r.ply + '">' +
+        '<span class="miss-num">' + moveNumberLabel(r.ply) + '</span>' +
+        '<span class="miss-move">' + escapeHtml(r.san) + '</span>' +
+        '<span class="miss-best">лучше ' + escapeHtml(r.bestSan) + '</span>' +
+        '<span class="miss-loss">−' + (r.loss / 100).toFixed(2) + '</span>' +
+        '</button>';
+    });
+    dom.overMissedList.innerHTML = listHtml;
+
+    $$('.miss-row', dom.overMissedList).forEach(function (row) {
+      row.addEventListener('click', function () {
+        closeSheet(dom.sheetGameOver);
+        goTo(parseInt(row.dataset.ply, 10) + 1);
+        switchTab('review');
+        haptic('select');
+      });
+    });
+  }
+
+  /* Кнопка «отменить мой ход» активна, когда есть что отменять */
+  function updateUndoState() {
+    if (!dom.btnUndo) { return; }
+    var canUndo = false;
+    for (var i = state.history.length - 1; i >= 0; i--) {
+      if (state.history[i].color === state.playerColor) { canUndo = true; break; }
+    }
+    dom.btnUndo.disabled = !canUndo || state.thinking;
+  }
+
   function finishGame(reason) {
     if (state.gameOver) { return; }
     state.gameOver = true;
@@ -2551,6 +2730,7 @@
     if (dom.overAccuracy) { dom.overAccuracy.textContent = acc === null ? '—' : String(acc); }
     if (dom.overAvg) { dom.overAvg.textContent = reviews.length ? '−' + (avgLoss / 100).toFixed(2) : '—'; }
     if (dom.overMoves) { dom.overMoves.textContent = String(Math.ceil(state.history.length / 2)); }
+    renderGameSummary(reviews);
 
     openSheet(dom.sheetGameOver);
     updateTurnIndicators();
@@ -2623,6 +2803,8 @@
       coachAlts: $('#coachAlts'),
       coachMore: $('#coachMore'),
       btnDrill: $('#btnDrill'),
+      btnUndo: $('#btnUndo'),
+      pieceSetsPicker: $('#pieceSetsPicker'),
       drillBar: $('#drillBar'),
       drillMode: $('#drillMode'),
       drillStatus: $('#drillStatus'),
@@ -2672,6 +2854,10 @@
       overAccuracy: $('#overAccuracy'),
       overAvg: $('#overAvg'),
       overMoves: $('#overMoves'),
+      overCounts: $('#overCounts'),
+      overMissed: $('#overMissed'),
+      overMissedSum: $('#overMissedSum'),
+      overMissedList: $('#overMissedList'),
       btnRematch: $('#btnRematch'),
       btnToHome: $('#btnToHome'),
       promoChoicesSheet: $('#promoChoicesSheet')
@@ -2721,6 +2907,7 @@
         b.classList.toggle('is-active', b.dataset.level === settings.level);
       });
     }
+    applyPieceSet(settings.pieces || 'classic');
     if (state.game) { renderCoords(); renderBoard(); }
     updateEvalBar();
   }
@@ -2749,6 +2936,17 @@
         settings.board = sw.dataset.theme;
         saveStore();
         applySettings();
+        haptic('select');
+      });
+    }
+
+    if (dom.pieceSetsPicker) {
+      dom.pieceSetsPicker.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('.piece-set') : null;
+        if (!btn) { return; }
+        settings.pieces = btn.dataset.set;
+        saveStore();
+        applyPieceSet(settings.pieces);
         haptic('select');
       });
     }
@@ -2928,6 +3126,12 @@
       on(dom.btnDrill, 'click', function () {
         if (state.drill) { exitDrill(); } else { startDrill(); }
         haptic('select');
+      });
+    }
+    if (dom.btnUndo) {
+      on(dom.btnUndo, 'click', function () {
+        if (dom.btnUndo.disabled) { return; }
+        undoLastPlayerMove();
       });
     }
     if (dom.btnDrillHint) { on(dom.btnDrillHint, 'click', drillHint); }

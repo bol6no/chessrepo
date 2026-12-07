@@ -1899,7 +1899,13 @@ body.is-drill .eval-bar { display: none; }
 
 /* ---------- 19. Дороже на вид: глубина клеток и объём фигур ---------- */
 .sq { background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(0, 0, 0, 0.045)); }
-.piece svg { filter: drop-shadow(0 2px 2.2px rgba(0, 0, 0, 0.5)); }
+/* Плотный тёмный ободок + мягкая тень: белые фигуры любого набора
+   перестают сливаться со светлыми клетками. */
+.piece svg {
+  filter: drop-shadow(0 0 0.7px rgba(18, 16, 13, 0.7))
+          drop-shadow(0 0 0.7px rgba(18, 16, 13, 0.55))
+          drop-shadow(0 2px 2.2px rgba(0, 0, 0, 0.5));
+}
 .sq.last .piece svg, .piece.is-dragging svg { filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.55)); }
 .board {
   box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.05);
@@ -1963,3 +1969,90 @@ body.is-drill #screenGame { gap: 5px; }
 body.is-drill #drillBar { padding: 8px 10px 9px; }
 body.is-drill .drill-dots { margin: 6px 0 7px; }
 body.is-drill .drill-btn { height: 31px; font-size: 12px; }
+
+/* ---------- 21. Итоги партии: счётчики ходов и упущенные возможности ---------- */
+.over-counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 12px 0 4px;
+}
+.over-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 7px 4px 6px;
+  border-radius: 9px;
+  background: #2b2925;
+}
+.over-count.is-zero { opacity: 0.42; }
+.over-count .oc-sign {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.oc--brilliant { color: #26c2a3; }
+.oc--great { color: #5b8bff; }
+.oc--best { color: #81b64c; }
+.oc--book { color: #b9b2a4; }
+.oc--good { color: #9bc46a; }
+.oc--inaccuracy { color: #e2b23c; }
+.oc--mistake { color: #e08a2e; }
+.oc--blunder { color: #d9544d; }
+.over-count b { font-size: 14px; color: var(--text); line-height: 1.1; }
+.over-count small { font-size: 9px; color: #918c83; text-transform: uppercase; letter-spacing: 0.04em; }
+
+.over-missed {
+  margin-top: 10px;
+  padding: 10px 10px 6px;
+  border-radius: 11px;
+  background: #26241f;
+  border: 1px solid #37332c;
+}
+.over-missed-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  font-size: 11.5px; font-weight: 700; color: #d3cec2;
+  text-transform: uppercase; letter-spacing: 0.06em;
+  margin-bottom: 7px;
+}
+.over-missed-sum { font-size: 11px; font-weight: 600; color: #d9a441; text-transform: none; letter-spacing: 0; }
+
+.miss-row {
+  display: grid;
+  grid-template-columns: 34px 1fr auto auto;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-size: 12.5px;
+}
+.miss-row:not(:last-child) { border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.miss-row:active { background: rgba(255, 255, 255, 0.06); }
+.miss-num { color: #8b877f; font-size: 11.5px; }
+.miss-move { font-weight: 700; }
+.miss-best { color: #81b64c; font-size: 11.5px; }
+.miss-loss { color: #d9544d; font-weight: 700; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
+.icon-btn--undo { margin-left: 2px; }
+.icon-btn--undo:disabled { opacity: 0.32; }
+
+/* ---------- 22. Выбор набора фигур ---------- */
+.piece-sets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.piece-set {
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 8px 4px 7px;
+  border: 1px solid #3a3731; border-radius: 10px;
+  background: #2b2925; color: var(--text-dim);
+  font-size: 11px; font-weight: 650;
+}
+.piece-set.is-active { border-color: #81b64c; color: #dff0c8; background: rgba(129, 182, 76, 0.12); }
+.piece-set .ps-preview { display: flex; gap: 2px; }
+.piece-set .ps-preview svg { width: 30px; height: 30px; display: block; }
+.ps-name { letter-spacing: 0.02em; }
