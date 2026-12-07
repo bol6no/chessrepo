@@ -27,6 +27,11 @@
 
   var TG = (typeof window !== 'undefined' && window.Telegram && window.Telegram.WebApp) || null;
 
+  /* viewBox текущего набора фигур: у «Маэстро» он 0 1.5 50 50, у классики 0 0 45 45.
+     Раньше он был зашит как 0 0 45 45, из-за чего на доске штурма фигуры выходили мельче. */
+  var PIECE_VB = '0 0 45 45';
+  function pieceVb() { return PIECE_VB; }
+
   function tgInit() {
     if (!TG) { return; }
     try {
@@ -312,7 +317,7 @@
     el.className = 'piece';
     el.dataset.piece = code;
     var svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 45 45');
+    svg.setAttribute('viewBox', pieceVb());
     var use = document.createElementNS(SVG_NS, 'use');
     use.setAttribute('href', '#pc-' + code);
     svg.appendChild(use);
@@ -657,7 +662,7 @@
         variantsHtml += '</span>';
       }
       html += '<button class="op-card' + (group.list.length > 1 ? ' op-card--family' : '') + '" type="button" data-id="' + escapeHtml(head.id) + '">' +
-        '<span class="op-board"><svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-' + icon + '" xlink:href="#pc-' + icon + '"></use></svg></span>' +
+        '<span class="op-board"><svg viewBox="' + pieceVb() + '" aria-hidden="true"><use href="#pc-' + icon + '" xlink:href="#pc-' + icon + '"></use></svg></span>' +
         '<span class="op-body">' +
           '<span class="op-name">' + escapeHtml(group.title) + '</span>' +
           '<span class="op-meta">' +
@@ -943,11 +948,13 @@
     var data = drillData(state.opening.id);
 
     if (sameSan(item.san, step.san)) {
+      var firstTime = data.learned[ply] !== 1;
       data.learned[ply] = 1;
       delete data.helped[ply];
       state.drill.streak = (state.drill.streak || 0) + 1;
       saveStore();
-      if (window.Rush && window.Rush.award) {
+      /* очки даём только за первый раз: иначе ход можно отменять и повторять */
+      if (firstTime && window.Rush && window.Rush.award) {
         window.Rush.award(3);
         refreshHomeStats();
       }
@@ -979,7 +986,7 @@
     drillUndo();
     setCoach('blunder', 'Не теория',
       'В этой позиции линия играет ' + step.san + '. ' + item.san +
-      ' — не ошибка на доске, но это уже другая партия. Вернись и попробуй снова.', []);
+      ' уводит в другую партию, поэтому ход откатываю. Попробуй ещё раз.', []);
     state.coachFull = step.plan || '';
     haptic('error');
     drillRender();
@@ -1119,12 +1126,13 @@
     var data = drillData(state.opening.id);
 
     if (sameSan(item.san, b.reply)) {
+      var branchFirst = data.branches[b.id] !== 1;
       state.drill.correct = (state.drill.correct || 0) + 1;
       state.drill.doneMap = state.drill.doneMap || {};
       state.drill.doneMap[b.id] = 1;
       data.branches[b.id] = 1;
       saveStore();
-      if (window.Rush && window.Rush.award) { window.Rush.award(5); }
+      if (branchFirst && window.Rush && window.Rush.award) { window.Rush.award(5); }
       setCoach('best', 'Верно · ' + b.name, b.why || '', []);
       state.coachFull = '';
       haptic('success');
@@ -1544,7 +1552,7 @@
       var html = '';
       for (var j = 0; j < list.length; j++) {
         var code = (color === 'w' ? 'b' : 'w') + list[j].toUpperCase();
-        html += '<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-' + code + '" xlink:href="#pc-' + code + '"></use></svg>';
+        html += '<svg viewBox="' + pieceVb() + '" aria-hidden="true"><use href="#pc-' + code + '" xlink:href="#pc-' + code + '"></use></svg>';
       }
       /* материальный перевес */
       var sum = 0;
@@ -2214,7 +2222,7 @@
       if (r.classification === 'mistake') { mistakes++; }
       if (r.classification === 'blunder') { blunders++; }
     });
-    if (dom.accAccuracy) { dom.accAccuracy.textContent = acc === null ? '—' : String(acc); }
+    if (dom.accAccuracy) { dom.accAccuracy.textContent = acc === null ? '—' : acc + '%'; }
     if (dom.accBrilliant) { dom.accBrilliant.textContent = String(brilliant); }
     if (dom.accMistakes) { dom.accMistakes.textContent = String(mistakes); }
     if (dom.accBlunders) { dom.accBlunders.textContent = String(blunders); }
@@ -2224,10 +2232,14 @@
   }
 
   /* Вердикт: крупная точность, звёзды и одна человеческая фраза */
-  function verdictText(acc, counts) {
+  function verdictText(acc, counts, movesCount) {
+    var total = typeof movesCount === 'number' ? movesCount : 0;
+    if (total < 3) {
+      return 'Начало положено. Сделай ещё пару ходов — и я покажу, где ты теряешь, а где играешь точно.';
+    }
     if (counts.blunders > 0) {
       return counts.blunders === 1
-        ? 'Один зевок — и партия ушла. Начни с него, он ниже.'
+        ? 'Один зевок за партию. Он ниже — начни разбор с него.'
         : 'Зевков: ' + counts.blunders + '. Каждый стоит пешки-полторы — начни с них.';
     }
     if (counts.mistakes > 0) {
@@ -2238,7 +2250,10 @@
     if (counts.brilliant > 0) {
       return 'Чисто и с огоньком: блестящих ходов ' + counts.brilliant + '. Это уровень.';
     }
-    return 'Чисто по книге. Пробуй следующий дебют — тут ты уже справился.';
+    if (acc !== null && acc >= 95) {
+      return 'Ни одной ошибки за ' + total + ' ходов. Дебют отработан — можно брать вариант посложнее.';
+    }
+    return 'Держишь линию без потерь. Ещё пара партий — и этот дебют уйдёт в привычку.';
   }
 
   function renderVerdict(acc, reviews, counts) {
@@ -2258,7 +2273,7 @@
     }
     if (dom.verdictLine) {
       dom.verdictLine.textContent = started
-        ? verdictText(value, counts)
+        ? verdictText(value, counts, reviews.length)
         : 'Партия ещё не начата. Сделай ход — покажу точность и переломные моменты.';
     }
     card.classList.toggle('is-low', value !== null && value < 70);
@@ -2343,12 +2358,14 @@
       if (set === 'classic') {
         if (classicPieces[code]) { target.innerHTML = classicPieces[code]; }
         target.setAttribute('viewBox', '0 0 45 45');
+        PIECE_VB = '0 0 45 45';
         return;
       }
       var src = document.getElementById('set-' + set + '-' + code);
       if (!src) { return; }
       target.innerHTML = src.innerHTML;
       target.setAttribute('viewBox', src.getAttribute('viewBox') || '0 0 45 45');
+      PIECE_VB = src.getAttribute('viewBox') || '0 0 45 45';
     });
 
     $$('.piece-set', dom.pieceSetsPicker).forEach(function (btn) {
@@ -2679,6 +2696,18 @@
       .sort(function (a, b) { return b.loss - a.loss; });
   }
 
+  function pluralPieces(n) {
+    var v = Math.round(n * 100) / 100;
+    var mod10 = Math.floor(Math.abs(v)) % 10;
+    var mod100 = Math.floor(Math.abs(v)) % 100;
+    var word = 'пешек';
+    if (mod100 < 11 || mod100 > 14) {
+      if (mod10 === 1) { word = 'пешка'; }
+      else if (mod10 >= 2 && mod10 <= 4) { word = 'пешки'; }
+    }
+    return String(v).replace('.', ',') + ' ' + word;
+  }
+
   function moveNumberLabel(ply) {
     var n = Math.floor(ply / 2) + 1;
     return state.playerColor === 'w' ? n + '.' : n + '...';
@@ -2709,7 +2738,7 @@
 
     var total = missed.reduce(function (sum, r) { return sum + r.loss; }, 0);
     if (dom.overMissedSum) {
-      dom.overMissedSum.textContent = missed.length + ' · ' + (total / 100).toFixed(1) + ' пешки';
+      dom.overMissedSum.textContent = missed.length + ' · ' + pluralPieces(total / 100);
     }
 
     var listHtml = '';
@@ -2788,7 +2817,7 @@
     if (dom.overTitle) { dom.overTitle.textContent = title; }
     if (dom.overSub) { dom.overSub.textContent = sub; }
     if (dom.overIcon) {
-      dom.overIcon.innerHTML = '<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-' + icon + '" xlink:href="#pc-' + icon + '"></use></svg>';
+      dom.overIcon.innerHTML = '<svg viewBox="' + pieceVb() + '" aria-hidden="true"><use href="#pc-' + icon + '" xlink:href="#pc-' + icon + '"></use></svg>';
     }
     if (dom.overAccuracy) { dom.overAccuracy.textContent = acc === null ? '—' : String(acc); }
     if (dom.overAvg) { dom.overAvg.textContent = reviews.length ? '−' + (avgLoss / 100).toFixed(2) : '—'; }

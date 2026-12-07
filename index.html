@@ -12,14 +12,18 @@
   <title>Темпо — тренер по дебютам</title>
   <link rel="stylesheet" href="styles.css?v=20261208d" />
   <script>
-  /* Страховка от «белого экрана»: если какой-то файл не доехал, вместо пустоты
-     появляется понятная плашка с причиной и кнопкой обновления. */
+  /* Страховка от «белого экрана».
+     Если приложение вообще не отрисовалось — на весь экран понятная плашка.
+     Если оно уже работает — ошибка уходит в тонкую полоску внизу и не мешает. */
   (function () {
-    var shown = false;
-    function panel(title, detail) {
-      if (shown) { return; }
-      shown = true;
+    var seen = {};
+    function booted() {
+      return !!document.querySelector('.screen.is-active');
+    }
+    function bigPanel(title, detail) {
+      if (document.getElementById('bootFail')) { return; }
       var wrap = document.createElement('div');
+      wrap.id = 'bootFail';
       wrap.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:#1c1a18;' +
         'color:#e8e6e1;font:600 15px/1.45 -apple-system,system-ui,sans-serif;padding:28px 22px;' +
         'display:flex;flex-direction:column;gap:14px;justify-content:center;text-align:center');
@@ -37,14 +41,45 @@
       wrap.appendChild(h); wrap.appendChild(d); wrap.appendChild(b);
       document.body.appendChild(wrap);
     }
-    window.__tempoFail = panel;
+    function strip(text) {
+      var box = document.getElementById('bootStrip');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'bootStrip';
+        box.setAttribute('style', 'position:fixed;left:10px;right:10px;bottom:12px;z-index:9998;' +
+          'background:#3a2622;border:1px solid #6b3b32;color:#f0e6e2;border-radius:12px;' +
+          'padding:10px 38px 10px 12px;font:600 12px/1.4 -apple-system,system-ui,sans-serif;' +
+          'box-shadow:0 10px 24px rgba(0,0,0,.45)');
+        var close = document.createElement('button');
+        close.textContent = '\u00d7';
+        close.setAttribute('style', 'position:absolute;right:6px;top:4px;width:28px;height:28px;' +
+          'border:0;background:transparent;color:#c9b7b2;font:700 19px/1 -apple-system,system-ui,sans-serif');
+        close.onclick = function () { box.remove(); };
+        box.appendChild(close);
+        var txt = document.createElement('div');
+        txt.id = 'bootStripText';
+        box.appendChild(txt);
+        document.body.appendChild(box);
+      }
+      document.getElementById('bootStripText').textContent = text;
+      clearTimeout(box.__t);
+      box.__t = setTimeout(function () { if (box.parentNode) { box.remove(); } }, 12000);
+    }
+    function report(title, detail) {
+      var key = title + '|' + detail;
+      if (seen[key]) { return; }
+      seen[key] = 1;
+      if (booted()) { strip(title + ': ' + detail); } else { bigPanel(title, detail); }
+    }
+    window.__tempoFail = report;
     window.addEventListener('error', function (e) {
       var msg = e && (e.message || (e.target && e.target.src ? 'не загрузился файл ' + e.target.src : ''));
-      if (msg) { panel('Что-то не загрузилось', String(msg).slice(0, 220)); }
+      if (!msg) { return; }
+      report('Что-то не сработало', String(msg).slice(0, 220));
     }, true);
     window.addEventListener('unhandledrejection', function (e) {
       var m = e && e.reason && (e.reason.message || e.reason);
-      if (m) { panel('Сбой в приложении', String(m).slice(0, 220)); }
+      if (m) { report('Сбой в приложении', String(m).slice(0, 220)); }
     });
     document.addEventListener('DOMContentLoaded', function () {
       setTimeout(function () {
@@ -53,7 +88,7 @@
         s.src = 'https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js';
         s.onload = function () { location.reload(); };
         s.onerror = function () {
-          panel('Не загрузился шахматный движок',
+          bigPanel('Не загрузился шахматный движок',
             'Файл chess.min.js недоступен. Проверь соединение и обнови страницу.');
         };
         document.head.appendChild(s);
@@ -727,7 +762,7 @@
           <span class="lg lg--brilliant">!!</span>
           <span class="lg lg--great">!</span>
           <span class="lg lg--best">★</span>
-          <span class="lg lg--book">📖</span>
+          <span class="lg lg--book" title="ход по теории">§</span>
           <span class="lg lg--good">✓</span>
           <span class="lg lg--inaccuracy">?!</span>
           <span class="lg lg--mistake">?</span>

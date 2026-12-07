@@ -157,10 +157,14 @@ var Rush = (function () {
     var el = document.createElement('div');
     el.className = 'piece';
     el.dataset.piece = code;
+    var sym = document.getElementById('pc-' + code);
     var svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', '0 0 45 45');
+    /* viewBox берём у самого символа: у разных наборов он разный,
+       иначе фигуры на доске штурма выходили другого размера */
+    svg.setAttribute('viewBox', (sym && sym.getAttribute('viewBox')) || '0 0 45 45');
     var use = document.createElementNS(SVG_NS, 'use');
     use.setAttribute('href', '#pc-' + code);
+    use.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', '#pc-' + code);
     svg.appendChild(use);
     el.appendChild(svg);
     return el;
@@ -468,7 +472,9 @@ var Rush = (function () {
       if (dom.leagueMine) {
         dom.leagueMine.textContent = myRank
           ? 'Ты ' + myRank + '-й на этой неделе'
-          : 'Тебя пока нет в таблице — сыграй штурм';
+          : (mode === 'trainer'
+            ? 'Тебя пока нет в зачёте — пройди линию дебюта'
+            : 'Тебя пока нет в таблице — сыграй штурм');
       }
     });
   }
@@ -481,6 +487,11 @@ var Rush = (function () {
 
   /* ---------- публичное API ---------- */
   function open() {
+    /* если штурм бросили на середине, старый таймер не должен
+       досчитывать в фоне и выкидывать на экран итогов */
+    clearInterval(state.timerId);
+    state.timerId = null;
+    state.locked = false;
     state.screen = 'intro';
     showView('intro');
     if (dom.nickInput) { dom.nickInput.value = nick(); }
