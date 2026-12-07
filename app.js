@@ -963,6 +963,28 @@
       setCoach('best', 'Верно · ' + (step.name || 'теория'), step.plan || '', []);
       state.coachFull = step.traps ? 'Ловушки и ошибки: ' + step.traps : '';
       haptic('success');
+
+      /* В тренажёре движок не считает варианты, но вкладка «Разбор» не должна
+         оставаться пустой: пишем туда книжные ходы, чтобы в конце линии было
+         видно, что пройдено, и считалась точность по теории. */
+      if (!item.review) {
+        item.classification = 'book';
+        item.review = {
+          ok: true,
+          san: item.san,
+          classification: 'book',
+          sign: '§',
+          title: 'Теория: ' + (step.name || 'линия'),
+          text: step.plan || '',
+          loss: 0,
+          bestSan: step.san,
+          scoreAfter: null,
+          mateAfter: null
+        };
+        addReviewRow(ply, item.review);
+        updateReviewSummary();
+      }
+
       drillRender();
       /* Даём прочитать объяснение: иначе следующий вопрос затирал его мгновенно */
       if (window.Rush && window.Rush.award) {
