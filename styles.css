@@ -1901,10 +1901,14 @@ body.is-drill .eval-bar { display: none; }
 .sq { background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(0, 0, 0, 0.045)); }
 /* Плотный тёмный ободок + мягкая тень: белые фигуры любого набора
    перестают сливаться со светлыми клетками. */
+/* Ободок плотнее и с трёх сторон: на 40-пиксельной клетке телефона
+   тонкий контур не читается, а фигура без него сливается с доской. */
 .piece svg {
-  filter: drop-shadow(0 0 0.7px rgba(18, 16, 13, 0.7))
-          drop-shadow(0 0 0.7px rgba(18, 16, 13, 0.55))
-          drop-shadow(0 2px 2.2px rgba(0, 0, 0, 0.5));
+  filter: drop-shadow(0 0 1px rgba(14, 12, 10, 0.85))
+          drop-shadow(0 0 1px rgba(14, 12, 10, 0.7))
+          drop-shadow(0 0.8px 0 0 rgba(14, 12, 10, 0.5))
+          drop-shadow(0 0 -0.8px 0 rgba(14, 12, 10, 0.35))
+          drop-shadow(0 2.2px 2.4px rgba(0, 0, 0, 0.55));
 }
 .sq.last .piece svg, .piece.is-dragging svg { filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.55)); }
 .board {
