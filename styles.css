@@ -2254,3 +2254,14 @@ body.is-drill .drill-btn { height: 31px; font-size: 12px; }
 }
 .rush-log .item.is-bad small { color: #e08b84; }
 @keyframes rush-log-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Штурм стал выше: метка цвета, лента и кнопки не должны выдавливать доску */
+.rush-play .rush-feed { margin-top: 7px; padding: 7px 10px; }
+.rush-play .rush-who { margin-top: 7px; }
+.rush-play .rush-rating { margin-top: 4px; }
+.rush-play .rush-actions { margin-top: 8px; }
+.rush-play .rush-log { margin-top: 6px; }
+@media (max-height: 700px) {
+  .rush-play .rush-log .item { font-size: 10.5px; padding: 2px 7px; }
+  .rush-actions .btn-sm { padding: 7px 10px; font-size: 12px; }
+}
