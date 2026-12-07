@@ -151,7 +151,7 @@
     anim: true,
     board: 'green',
     level: 'normal',
-    pieces: 'gioco'
+    pieces: 'carved'
   };
 
   var settings = Object.assign({}, DEFAULT_SETTINGS);
@@ -648,6 +648,8 @@
         : '—';
     }
     if (dom.statStreak) { dom.statStreak.textContent = String(store.streakDays || 0); }
+    var rushBestHome = $('#rushBestHome');
+    if (rushBestHome) { rushBestHome.textContent = localStorage.getItem('tempo.rush.best') || '0'; }
 
     var noSessions = !(store.sessions > 0);
     if (dom.heroStats) { dom.heroStats.classList.toggle('is-empty', noSessions); }
@@ -669,15 +671,19 @@
       el.classList.toggle('is-active', el.dataset.screen === name);
     });
     if (dom.btnBack) { dom.btnBack.hidden = name === 'home'; }
+    var customTitles = {
+      rush: { title: 'Тактический штурм', sub: 'Задачи на время' },
+      league: { title: 'Лига недели', sub: 'Общий зачёт за неделю' }
+    };
     if (dom.headerTitle) {
       dom.headerTitle.textContent = name === 'home'
         ? 'Темпо'
-        : (state.opening ? state.opening.name : 'Партия');
+        : (customTitles[name] ? customTitles[name].title : (state.opening ? state.opening.name : 'Партия'));
     }
     if (dom.headerSubtitle) {
       dom.headerSubtitle.textContent = name === 'home'
         ? 'Тренер по дебютам'
-        : (state.opening ? state.opening.tagline : '');
+        : (customTitles[name] ? customTitles[name].sub : (state.opening ? state.opening.tagline : ''));
     }
 
     if (name === 'game') {
@@ -2907,7 +2913,7 @@
         b.classList.toggle('is-active', b.dataset.level === settings.level);
       });
     }
-    applyPieceSet(settings.pieces || 'classic');
+    applyPieceSet(settings.pieces || 'carved');
     if (state.game) { renderCoords(); renderBoard(); }
     updateEvalBar();
   }
@@ -3011,7 +3017,17 @@
   }
 
   function bindEvents() {
+    on($('#cardRush'), 'click', function () { if (window.Rush) { window.Rush.open(); } });
+    on($('#cardLeague'), 'click', function () { if (window.Rush) { window.Rush.league(); } });
+    on($('#btnRushLeague2'), 'click', function () { if (window.Rush) { window.Rush.league(); } });
+
     on(dom.btnBack, 'click', function () {
+      if (state.screen === 'rush' || state.screen === 'league') {
+        if (window.Rush && window.Rush.state) { clearInterval(window.Rush.state.timerId); }
+        showScreen('home');
+    window.showScreen = showScreen;
+        return;
+      }
       if (state.game && !state.gameOver && state.history.length) { state.gameOver = true; }
       closeAllSheets();
       showScreen('home');

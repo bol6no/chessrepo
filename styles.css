@@ -2056,3 +2056,86 @@ body.is-drill .drill-btn { height: 31px; font-size: 12px; }
 .piece-set .ps-preview { display: flex; gap: 2px; }
 .piece-set .ps-preview svg { width: 30px; height: 30px; display: block; }
 .ps-name { letter-spacing: 0.02em; }
+
+/* ---------- 23. Тактический штурм ---------- */
+.arena-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
+.arena-card {
+  display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
+  padding: 11px 11px 10px; border-radius: 12px; text-align: left;
+  border: 1px solid #3a3731; background: #2b2925; color: var(--text);
+}
+.arena-card--rush { border-color: #6d9440; background: linear-gradient(160deg, rgba(129, 182, 76, 0.18), #2b2925 65%); }
+.arena-card:active { transform: scale(0.985); }
+.arena-ico { color: #a8d174; display: flex; }
+.arena-ico .icon { width: 18px; height: 18px; }
+.arena-title { font-size: 13px; font-weight: 750; }
+.arena-desc { font-size: 10.5px; color: var(--text-dim); line-height: 1.35; }
+
+.rush-scroll { padding-bottom: 24px; }
+.rush-hero { padding: 14px; }
+.rush-hero-top { display: flex; gap: 11px; align-items: flex-start; }
+.rush-hero-ico { color: #a8d174; flex: none; }
+.rush-hero-ico .icon { width: 26px; height: 26px; }
+.rush-hero-title { font-size: 17px; font-weight: 800; margin: 0 0 3px; }
+.rush-hero-sub { font-size: 11.5px; color: var(--text-dim); line-height: 1.45; margin: 0; }
+.rush-hero-best { margin-top: 10px; font-size: 12px; color: var(--text-dim); }
+.rush-hero-best b { color: #a8d174; }
+
+.rush-hud {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 10px; margin-bottom: 8px;
+  border-radius: 11px; background: #262421; border: 1px solid #37332c;
+}
+.rush-stat { display: flex; flex-direction: column; align-items: center; flex: 1; }
+.rush-stat b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.rush-stat small { font-size: 9px; color: #8e897f; text-transform: uppercase; letter-spacing: 0.05em; }
+.rush-lives { display: flex; gap: 3px; padding-left: 4px; }
+.rush-lives .life { width: 9px; height: 9px; border-radius: 50%; background: #45403a; display: block; }
+.rush-lives .life.is-on { background: #d9544d; }
+
+.rush-board-shell { position: relative; width: 100%; max-width: 360px; margin: 0 auto; aspect-ratio: 1 / 1; border-radius: 6px; overflow: hidden; }
+.rush-board-shell .board { position: absolute; inset: 0; }
+.rush-board-shell .sq { cursor: pointer; }
+
+.rush-feed {
+  margin-top: 9px; padding: 8px 11px; border-radius: 10px;
+  background: #262421; border: 1px solid #37332c;
+  font-size: 12.5px; font-weight: 650; text-align: center; color: #d3cec2;
+}
+.rush-feed.is-ok { border-color: #6d9440; color: #cbe6a9; background: rgba(129, 182, 76, 0.14); }
+.rush-feed.is-bad { border-color: #a3453f; color: #f0c1be; background: rgba(217, 84, 77, 0.14); }
+.rush-rating { text-align: center; font-size: 10.5px; color: #7d786f; margin-top: 6px; }
+
+.rush-result { text-align: center; padding: 18px 14px; }
+.rush-over-reason { font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.07em; margin: 0 0 4px; }
+.rush-over-score { font-size: 44px; font-weight: 850; line-height: 1; color: #a8d174; }
+.rush-over-stats { display: flex; justify-content: center; gap: 20px; margin-top: 12px; }
+.rush-over-stats span { display: flex; flex-direction: column; align-items: center; }
+.rush-over-stats b { font-size: 15px; }
+.rush-over-stats small { font-size: 9.5px; color: #8e897f; text-transform: uppercase; }
+
+/* ---------- 24. Лига недели ---------- */
+.league-head { padding: 14px; margin-bottom: 10px; }
+.league-title { font-size: 17px; font-weight: 800; margin: 0 0 4px; }
+.league-sub { font-size: 11.5px; color: var(--text-dim); line-height: 1.45; margin: 0 0 11px; }
+.league-nick-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--text-dim); }
+.league-nick-row input {
+  flex: 1; max-width: 55%; padding: 8px 10px; border-radius: 9px;
+  border: 1px solid #3a3731; background: #262421; color: var(--text); font-size: 13px;
+}
+.league-mine { margin: 9px 0 0; font-size: 12px; font-weight: 650; color: #a8d174; }
+.league-table { display: flex; flex-direction: column; gap: 5px; margin-bottom: 10px; }
+.league-row {
+  display: grid; grid-template-columns: 26px 1fr auto; grid-template-areas: "place nick score" "place sub sub";
+  gap: 1px 8px; align-items: center;
+  padding: 8px 10px; border-radius: 10px; background: #262421; border: 1px solid #332f29;
+}
+.league-row.is-mine { border-color: #6d9440; background: rgba(129, 182, 76, 0.12); }
+.league-place { grid-area: place; font-size: 13px; font-weight: 800; color: #8e897f; }
+.league-row:nth-child(1) .league-place { color: #e2c14a; }
+.league-row:nth-child(2) .league-place { color: #c3c6cb; }
+.league-row:nth-child(3) .league-place { color: #c98b52; }
+.league-nick { grid-area: nick; font-size: 13px; font-weight: 700; }
+.league-score { grid-area: score; font-size: 14px; font-weight: 800; color: #a8d174; font-variant-numeric: tabular-nums; }
+.league-sub { grid-area: sub; font-size: 10.5px; color: #8e897f; }
+.league-empty { padding: 16px; text-align: center; font-size: 12px; color: var(--text-dim); background: #262421; border-radius: 10px; }

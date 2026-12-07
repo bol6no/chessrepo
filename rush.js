@@ -1,0 +1,489 @@
+/* ==========================================================================
+   ТАКТИЧЕСКИЙ ШТУРМ + ЛИГА
+   Отдельный модуль: своя доска, таймер, жизни, серия и общая таблица.
+   Таблица живёт в облаке 24/7 (запись и чтение через публичный API),
+   поэтому рекорды видны всем, а не только на своём телефоне.
+   ========================================================================== */
+var Rush = (function () {
+  'use strict';
+
+  var API = 'https://v2-chess-trainer.v2.site/_api/data/rush_scores';
+  var NICK_KEY = 'tempo.nick.v1';
+  var WEEK_KEY = 'tempo.rush.week.v1';
+
+  var FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+
+  var state = {
+    screen: 'intro',       /* intro | play | over */
+    level: 'normal',
+    seconds: 60,
+    puzzle: null,
+    deck: [],
+    deckPos: 0,
+    game: null,
+    first: null,
+    squares: {},
+    selected: null,
+    score: 0,
+    solved: 0,
+    streak: 0,
+    bestStreak: 0,
+    lives: 3,
+    timeLeft: 60,
+    timerId: null,
+    locked: false,
+    wrong: 0
+  };
+
+  var dom = {};
+
+  /* ---------- утилиты ---------- */
+  function $(sel) { return document.querySelector(sel); }
+  function on(el, ev, fn) { if (el) { el.addEventListener(ev, fn); } }
+  function haptic(kind) {
+    try {
+      var h = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback;
+      if (!h) { return; }
+      if (kind === 'success') { h.notificationOccurred('success'); }
+      else if (kind === 'error') { h.notificationOccurred('error'); }
+      else { h.impactOccurred('light'); }
+    } catch (e) { /* без вибрации тоже живём */ }
+  }
+  function nick() {
+    var saved = '';
+    try { saved = localStorage.getItem(NICK_KEY) || ''; } catch (e) { saved = ''; }
+    if (saved) { return saved; }
+    var tg = window.Telegram && window.Telegram.WebApp;
+    var name = tg && tg.initDataUnsafe && tg.initDataUnsafe.user
+      ? (tg.initDataUnsafe.user.first_name || tg.initDataUnsafe.user.username || '')
+      : '';
+    return (name || 'Игрок').slice(0, 16);
+  }
+  function saveNick(v) {
+    try { localStorage.setItem(NICK_KEY, v); } catch (e) { /* приватный режим */ }
+  }
+  function weekStart() {
+    var d = new Date();
+    var day = (d.getDay() + 6) % 7;              /* 0 = понедельник */
+    d.setDate(d.getDate() - day);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+  function fmtTime(sec) {
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    return m + ':' + (s < 10 ? '0' + s : s);
+  }
+  function isLight(col, row) { return (col + row) % 2 === 1; }
+
+  /* ---------- доска ---------- */
+  function buildBoard() {
+    if (!dom.board) { return; }
+    dom.board.innerHTML = '';
+    state.squares = {};
+    for (var r = 0; r < 8; r++) {
+      for (var c = 0; c < 8; c++) {
+        var name = FILES[c] + (8 - r);
+        var sq = document.createElement('div');
+        sq.className = 'sq ' + (isLight(c, r) ? 'light' : 'dark');
+        sq.dataset.sq = name;
+        sq.addEventListener('click', makeClickHandler(name));
+        state.squares[name] = sq;
+        dom.board.appendChild(sq);
+      }
+    }
+  }
+
+  function pieceEl(code) {
+    var el = document.createElement('div');
+    el.className = 'piece';
+    el.dataset.piece = code;
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 45 45');
+    var use = document.createElementNS(SVG_NS, 'use');
+    use.setAttribute('href', '#pc-' + code);
+    svg.appendChild(use);
+    el.appendChild(svg);
+    return el;
+  }
+
+  function clearMarks() {
+    Object.keys(state.squares).forEach(function (k) {
+      var s = state.squares[k];
+      s.classList.remove('sel', 'last', 'hint-from', 'hint-to', 'move', 'capture', 'check');
+      var pieces = s.querySelectorAll('.piece');
+      for (var i = 0; i < pieces.length; i++) { pieces[i].remove(); }
+    });
+  }
+
+  function renderBoard() {
+    if (!state.game || !dom.board) { return; }
+    clearMarks();
+    var board = state.game.board();
+    for (var r = 0; r < 8; r++) {
+      for (var c = 0; c < 8; c++) {
+        var cell = board[r] && board[r][c];
+        if (!cell) { continue; }
+        var name = FILES[c] + (8 - r);
+        var sq = state.squares[name];
+        if (sq) { sq.appendChild(pieceEl(cell.color + String(cell.type).toUpperCase())); }
+      }
+    }
+    if (state.selected && state.squares[state.selected]) {
+      state.squares[state.selected].classList.add('sel');
+      legalTargets(state.selected).forEach(function (to) {
+        var s = state.squares[to];
+        if (!s) { return; }
+        s.classList.add(state.game.get(to) ? 'capture' : 'move');
+      });
+    }
+  }
+
+  function legalTargets(from) {
+    var moves = state.game.moves({ square: from, verbose: true });
+    return moves.map(function (m) { return m.to; });
+  }
+
+  function showSolution() {
+    var p = state.puzzle;
+    if (!p) { return; }
+    if (state.squares[p.from]) { state.squares[p.from].classList.add('hint-from'); }
+    if (state.squares[p.to]) { state.squares[p.to].classList.add('hint-to'); }
+  }
+
+  /* ---------- логика задачи ---------- */
+  function makeClickHandler(name) {
+    return function () {
+      if (state.locked || !state.game) { return; }
+      var piece = state.game.get(name);
+      if (state.selected) {
+        if (name === state.selected) {
+          state.selected = null;
+          renderBoard();
+          return;
+        }
+        var legal = state.game.moves({ square: state.selected, verbose: true })
+          .filter(function (m) { return m.to === name; });
+        if (legal.length) {
+          attempt(state.selected, name, legal[0].promotion || null);
+          return;
+        }
+      }
+      if (piece && piece.color === state.game.turn()) {
+        state.selected = name;
+        renderBoard();
+        haptic('light');
+        return;
+      }
+      state.selected = null;
+      renderBoard();
+    };
+  }
+
+  function attempt(from, to, promo) {
+    var p = state.puzzle;
+    state.locked = true;
+    state.selected = null;
+    var correct = p && p.from === from && p.to === to && (!p.promo || p.promo === (promo || 'q'));
+
+    if (correct) {
+      var gain = 10 + Math.min(20, state.streak * 2);
+      state.score += gain;
+      state.solved++;
+      state.streak++;
+      if (state.streak > state.bestStreak) { state.bestStreak = state.streak; }
+      haptic('success');
+      try { state.game.move({ from: from, to: to, promotion: promo || 'q' }); } catch (e) { /* ход уже проверен */ }
+      renderBoard();
+      feed('Верно · ' + p.san + ' · +' + gain, 'ok');
+      refreshHud();
+      setTimeout(nextPuzzle, 620);
+    } else {
+      state.lives--;
+      state.streak = 0;
+      state.wrong++;
+      haptic('error');
+      feed('Мимо · правильно ' + (p ? p.san : '—'), 'bad');
+      showSolution();
+      refreshHud();
+      if (state.lives <= 0) {
+        setTimeout(function () { finish('Жизни кончились'); }, 900);
+      } else {
+        setTimeout(nextPuzzle, 1300);
+      }
+    }
+  }
+
+  function feed(text, cls) {
+    if (!dom.feed) { return; }
+    dom.feed.textContent = text;
+    dom.feed.className = 'rush-feed' + (cls ? ' is-' + cls : '');
+  }
+
+  function refreshHud() {
+    if (dom.score) { dom.score.textContent = String(state.score); }
+    if (dom.streak) { dom.streak.textContent = String(state.streak); }
+    if (dom.time) { dom.time.textContent = fmtTime(state.timeLeft); }
+    if (dom.lives) {
+      var html = '';
+      for (var i = 0; i < 3; i++) {
+        html += '<i class="life' + (i < state.lives ? ' is-on' : '') + '"></i>';
+      }
+      dom.lives.innerHTML = html;
+    }
+    if (dom.rating) {
+      dom.rating.textContent = state.puzzle ? 'рейтинг ' + state.puzzle.rating : '';
+    }
+  }
+
+  function nextPuzzle() {
+    if (state.lives <= 0 || state.timeLeft <= 0) { return; }
+    if (state.deckPos >= state.deck.length) {
+      state.deck = Tactics.deck(state.level, state.bestStreak);
+      state.deckPos = 0;
+    }
+    var p = state.deck[state.deckPos++];
+    state.puzzle = p;
+    state.game = new Chess(p.fen);
+    state.first = null;
+    state.selected = null;
+    state.locked = false;
+    renderBoard();
+    feed('Твой ход · найди тактику', '');
+    refreshHud();
+  }
+
+  /* ---------- партия штурма ---------- */
+  function start() {
+    state.score = 0;
+    state.solved = 0;
+    state.streak = 0;
+    state.bestStreak = 0;
+    state.lives = 3;
+    state.wrong = 0;
+    state.timeLeft = state.seconds;
+    state.deck = Tactics.deck(state.level, 0);
+    state.deckPos = 0;
+    state.screen = 'play';
+    showView('play');
+    refreshHud();
+    nextPuzzle();
+    clearInterval(state.timerId);
+    state.timerId = setInterval(function () {
+      state.timeLeft--;
+      if (state.timeLeft <= 0) {
+        clearInterval(state.timerId);
+        finish('Время вышло');
+        return;
+      }
+      refreshHud();
+    }, 1000);
+  }
+
+  function finish(reason) {
+    if (state.screen === 'over') { return; }
+    clearInterval(state.timerId);
+    state.screen = 'over';
+    state.locked = true;
+
+    var best = Number(localStorage.getItem('tempo.rush.best') || 0);
+    if (state.score > best) {
+      try { localStorage.setItem('tempo.rush.best', String(state.score)); } catch (e) { /* ok */ }
+    }
+
+    if (dom.overReason) { dom.overReason.textContent = reason; }
+    if (dom.overScore) { dom.overScore.textContent = String(state.score); }
+    if (dom.overSolved) { dom.overSolved.textContent = String(state.solved); }
+    if (dom.overStreak) { dom.overStreak.textContent = String(state.bestStreak); }
+    if (dom.overRating) { dom.overRating.textContent = estimateRating(); }
+    showView('over');
+    submit();
+  }
+
+  function estimateRating() {
+    /* грубая прикидка: 800 + 12 за задачу + 6 за серию */
+    var r = 800 + state.solved * 12 + state.bestStreak * 6;
+    return String(Math.min(2400, r));
+  }
+
+  function showView(view) {
+    ['intro', 'play', 'over'].forEach(function (v) {
+      var el = $('[data-rush-view="' + v + '"]');
+      if (el) { el.hidden = v !== view; }
+    });
+  }
+
+  /* ---------- облачная таблица ---------- */
+  function submit() {
+    if (state.score <= 0) { return; }
+    var payload = {
+      nick: nick().slice(0, 16),
+      score: state.score,
+      solved: state.solved,
+      streak: state.bestStreak,
+      mode: 'rush',
+      points: state.score
+    };
+    fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (res && res.ok && res.row) {
+          try { localStorage.setItem(WEEK_KEY, JSON.stringify({ id: res.row.id, score: res.row.score })); } catch (e) { /* ok */ }
+        }
+      })
+      .catch(function () { /* офлайн — рекорд остался на устройстве */ });
+  }
+
+  function fetchLeague() {
+    return fetch(API + '?order=score.desc&limit=200', { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        if (!res || !res.ok || !res.rows) { return []; }
+        var start = weekStart().getTime();
+        var mine = nick().toLowerCase();
+        var rows = res.rows.filter(function (row) {
+          var t = Date.parse(row.created_at);
+          return isFinite(t) && t >= start && row.mode === 'rush';
+        });
+        /* по одному лучшему результату на игрока */
+        var byNick = {};
+        rows.forEach(function (r) {
+          var key = String(r.nick || '—').toLowerCase();
+          if (!byNick[key] || byNick[key].score < r.score) { byNick[key] = r; }
+        });
+        var list = Object.keys(byNick).map(function (k) { return byNick[k]; });
+        list.sort(function (a, b) { return b.score - a.score; });
+        list.forEach(function (r) { r.isMine = String(r.nick).toLowerCase() === mine; });
+        return list;
+      })
+      .catch(function () { return []; });
+  }
+
+  function renderLeague() {
+    if (!dom.leagueBody) { return; }
+    dom.leagueBody.innerHTML = '<div class="league-empty">Загружаю таблицу…</div>';
+    fetchLeague().then(function (list) {
+      if (!list.length) {
+        dom.leagueBody.innerHTML = '<div class="league-empty">На этой неделе ещё нет результатов. Сыграй штурм — и ты будешь первым.</div>';
+        return;
+      }
+      var html = '';
+      var top = list.slice(0, 20);
+      var myRank = 0;
+      list.forEach(function (r, i) { if (r.isMine && !myRank) { myRank = i + 1; } });
+
+      top.forEach(function (r, i) {
+        var place = i + 1;
+        html += '<div class="league-row' + (r.isMine ? ' is-mine' : '') + '">' +
+          '<span class="league-place">' + place + '</span>' +
+          '<span class="league-nick">' + escapeHtml(String(r.nick || '—')) + '</span>' +
+          '<span class="league-score">' + r.score + '</span>' +
+          '<span class="league-sub">' + r.solved + ' задач · серия ' + r.streak + '</span>' +
+          '</div>';
+      });
+      dom.leagueBody.innerHTML = html;
+      if (dom.leagueMine) {
+        dom.leagueMine.textContent = myRank
+          ? 'Ты ' + myRank + '-й на этой неделе'
+          : 'Тебя пока нет в таблице — сыграй штурм';
+      }
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* ---------- публичное API ---------- */
+  function open() {
+    state.screen = 'intro';
+    showView('intro');
+    if (dom.nickInput) { dom.nickInput.value = nick(); }
+    if (dom.bestScore) {
+      var best = localStorage.getItem('tempo.rush.best') || '0';
+      dom.bestScore.textContent = best;
+    }
+    if (window.showScreen) { window.showScreen('rush'); }
+  }
+
+  function league() {
+    if (dom.nickInput) { dom.nickInput.value = nick(); }
+    renderLeague();
+    if (window.showScreen) { window.showScreen('league'); }
+  }
+
+  function init() {
+    dom = {
+      board: $('#rushBoard'),
+      score: $('#rushScore'),
+      streak: $('#rushStreak'),
+      time: $('#rushTime'),
+      lives: $('#rushLives'),
+      feed: $('#rushFeed'),
+      rating: $('#rushRating'),
+      overScore: $('#rushOverScore'),
+      overSolved: $('#rushOverSolved'),
+      overStreak: $('#rushOverStreak'),
+      overRating: $('#rushOverRating'),
+      overReason: $('#rushOverReason'),
+      leagueBody: $('#leagueBody'),
+      leagueMine: $('#leagueMine'),
+      nickInput: $('#leagueNick'),
+      bestScore: $('#rushBest')
+    };
+
+    buildBoard();
+
+    /* уровни и время */
+    var segLevel = $('#rushLevel');
+    if (segLevel) {
+      segLevel.addEventListener('click', function (e) {
+        var btn = e.target.closest('.seg');
+        if (!btn) { return; }
+        state.level = btn.dataset.level;
+        Array.prototype.forEach.call(segLevel.querySelectorAll('.seg'), function (b) {
+          b.classList.toggle('is-active', b === btn);
+        });
+        haptic('light');
+      });
+    }
+    var segTime = $('#rushTimeChoose');
+    if (segTime) {
+      segTime.addEventListener('click', function (e) {
+        var btn = e.target.closest('.seg');
+        if (!btn) { return; }
+        state.seconds = parseInt(btn.dataset.seconds, 10) || 60;
+        Array.prototype.forEach.call(segTime.querySelectorAll('.seg'), function (b) {
+          b.classList.toggle('is-active', b === btn);
+        });
+        haptic('light');
+      });
+    }
+
+    on($('#btnRushStart'), 'click', start);
+    on($('#btnRushAgain'), 'click', start);
+    on($('#btnRushLeague'), 'click', league);
+    on($('#btnLeagueRefresh'), 'click', renderLeague);
+
+    if (dom.nickInput) {
+      dom.nickInput.addEventListener('change', function () {
+        var v = String(dom.nickInput.value || '').trim().slice(0, 16);
+        if (v) { saveNick(v); renderLeague(); }
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+
+  return { open: open, league: league, init: init, state: state };
+})();
