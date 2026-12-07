@@ -1913,3 +1913,53 @@ body.is-drill .eval-bar { display: none; }
   color: #a8d174; font-size: 11.5px; font-weight: 600;
 }
 .coach-tip .icon { width: 13px; height: 13px; }
+
+/* ---------- 20. Табы всегда под пальцем ----------
+   Доска с тренером могли вытолкнуть таб-бар за нижнюю границу экрана:
+   на телефоне это выглядело как «менюшки не кликабельны». Прибиваем
+   полосу табов к низу игрового экрана и не даём панели тренера расти. */
+#screenGame .tabs {
+  position: sticky;
+  bottom: 0;
+  z-index: 7;
+  margin-top: auto;
+  box-shadow: 0 -8px 14px -10px rgba(0, 0, 0, 0.85);
+}
+#screenGame .tab-panels { flex: 0 1 auto; }
+#screenGame .coach { flex: 0 0 auto; }
+#screenGame .coach-text { max-height: 4.6em; }
+#screenGame .coach.is-open .coach-text { max-height: none; }
+
+/* Вердикт «не по теории» */
+.coach.is-deviation { border-color: rgba(217, 164, 65, 0.55); }
+.coach-badge--deviation { background: #d9a441; color: #1c1a17; }
+.badge--deviation { background: rgba(217, 164, 65, 0.2); color: #e8bb6a; }
+.alt-chip.is-action {
+  cursor: pointer;
+  background: rgba(129, 182, 76, 0.18);
+  color: #a8d174;
+  font-weight: 700;
+}
+.alt-chip.is-action:active { transform: scale(0.97); }
+.coach.is-deviation .coach-alts { display: flex; }
+
+/* В тренажёре нижние табы не нужны: место занимает панель дрилла,
+   и она не должна уезжать под экран или под табы. */
+body.is-drill #gameTabs,
+body.is-drill .tab-panels { display: none !important; }
+body.is-drill #drillBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 8;
+  margin-bottom: 6px;
+  box-shadow: 0 -10px 16px -12px rgba(0, 0, 0, 0.9);
+}
+body.is-drill #coachPanel .coach-text { -webkit-line-clamp: 2; max-height: 3.1em; }
+body.is-drill #coachPanel.is-open .coach-text { -webkit-line-clamp: unset; max-height: none; }
+/* В тренажёре полосы игроков не нужны — доска важнее: на телефоне
+   они отнимали 80px и клетка становилась 22px (пальцем не попасть). */
+body.is-drill .player-strip { display: none !important; }
+body.is-drill #screenGame { gap: 5px; }
+body.is-drill #drillBar { padding: 8px 10px 9px; }
+body.is-drill .drill-dots { margin: 6px 0 7px; }
+body.is-drill .drill-btn { height: 31px; font-size: 12px; }

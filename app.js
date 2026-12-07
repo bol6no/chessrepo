@@ -725,7 +725,12 @@
        отдаём ей до 40% свободной высоты, но не меньше 150px.
        Доска при этом не опускается ниже 200px — иначе фигуры не попасть пальцем. */
     var panelShare = 0;
-    if (panels && panels.querySelector('.tab-panel.is-active')) {
+    var activePanel = panels ? panels.querySelector('.tab-panel.is-active') : null;
+    /* Скрытая панель (в тренажёре табы убраны) не должна забирать место:
+       доска из-за этого сжималась до 180px. */
+    var panelVisible = !!activePanel && activePanel.offsetHeight > 0 &&
+      !document.body.classList.contains('is-drill');
+    if (panelVisible) {
       panelShare = Math.round(Math.max(150, Math.min(260, availH * 0.4)));
     }
 
@@ -790,6 +795,8 @@
     }
     if (dom.btnDrillHint) { dom.btnDrillHint.hidden = false; }
     drillRender();
+    requestAnimationFrame(fitBoard);
+    setTimeout(fitBoard, 60);
     drillAdvance();
     toast('Тренажёр линии · играй по памяти');
   }
@@ -799,6 +806,8 @@
     state.drill = null;
     document.body.classList.remove('is-drill');
     if (dom.drillBar) { dom.drillBar.hidden = true; }
+    requestAnimationFrame(fitBoard);
+    setTimeout(fitBoard, 60);
     setCoachNeutral('Свободная игра', 'Тренажёр выключен — тренер снова объясняет каждый ход.', []);
     toast('Тренажёр выключен');
   }
@@ -987,6 +996,8 @@
       dom.drillBar.classList.add('is-branch');
     }
     if (dom.btnDrillHint) { dom.btnDrillHint.hidden = true; }
+    requestAnimationFrame(fitBoard);
+    setTimeout(fitBoard, 60);
     drillLoadBranch(0);
     toast('Ветки · ' + branches.length + ' позиций');
   }
@@ -1565,6 +1576,14 @@
     var fenBefore = ply === 0 ? state.startFen : state.history[ply - 1].fenAfter;
     var book = bookInfoAt(ply);
 
+    /* Свои ли это «вольности»: все предыдущие полуходы совпали с книгой,
+       а этот — нет. Только тогда ругаемся; если раньше ушёл тренер, это
+       уже свободная игра и виноват не игрок. */
+    var sansAll = state.history.map(function (h) { return h.san; });
+    var matchedNow = Openings.matchLine(state.opening, sansAll).matched;
+    var deviatedByPlayer = !!state.opening && !book.inBook &&
+      matchedNow === ply && ply < state.opening.moves.length;
+
     setThinking(true);
     setTimeout(function () {
       var res = null;
@@ -1585,6 +1604,27 @@
         res = { ok: false, error: 'Движок не смог разобрать ход: ' + (err && err.message ? err.message : err) };
       }
       setThinking(false);
+
+      if (res && res.ok && deviatedByPlayer) {
+        /* Ход вне книги: движок молчит про «нормально», говорим как есть */
+        var step = state.opening.moves[ply];
+        item.classification = 'deviation';
+        item.review = res;
+        setEvalScore(res.scoreAfter, res.mateAfter);
+        applyDeviationCoach(item, step);
+        addReviewRow(ply, {
+          ply: ply, san: res.san || item.san, sign: '✕', classification: 'deviation',
+          title: 'Не по теории', text: 'линия играет ' + step.san,
+          loss: 0, bestSan: step.san, scoreAfter: res.scoreAfter, mateAfter: res.mateAfter
+        });
+        updateReviewSummary();
+        renderBoard();
+        renderMoves();
+        updateTreeProgress();
+        if (done) { done(res); }
+        afterPlayerMove();
+        return;
+      }
 
       if (res && res.ok) {
         item.classification = res.classification;
@@ -1774,6 +1814,9 @@
     var txt = 'Твой ход ' + last.san;
 
     if (cls === 'book') { return txt + ' — по теории.'; }
+    if (cls === 'deviation') {
+      return txt + ' — вне теории: здесь играют ' + (best || 'другой ход') + '.';
+    }
     if (cls === 'best' || cls === 'brilliant') { return txt + ' — лучший в позиции.'; }
     if (cls === 'great') { return txt + ' — сильно сыграно.'; }
 
@@ -1877,19 +1920,38 @@
 
       var item = doMove(move);
 
-      if (item && coachClass) {
-        item.classification = 'book';
-        var ownVerdict = playerVerdictText();
-        setCoach('book', coachTitle, (ownVerdict ? ownVerdict + ' ' : '') + coachText, []);
-      } else if (item) {
+      /* Последний разобранный ход игрока: если он был вне книги, тон
+         остаётся честным — похвалы и «по теории» тут быть не должно. */
+      var lastReviewed = null;
+      for (var lr = state.history.length - 1; lr >= 0; lr--) {
+        if (state.history[lr].color === state.playerColor && state.history[lr].review) {
+          lastReviewed = state.history[lr];
+          break;
+        }
+      }
+      var playerDeviated = !!(lastReviewed && lastReviewed.classification === 'deviation');
+
+      if (item) {
         if (scoreCp !== null) { setEvalScore(scoreCp, mate); }
-        var verdict = playerVerdictText();
-        var replyLine = 'Тренер ответил ' + item.san + ': ' +
-          describeMove(item, state.game) + '.';
-        /* Только конкретика по позиции. Общий «план дебюта» больше не
-           подставляется — он повторялся после каждого хода и читался как шум. */
-        var tail = threatLine(state.game.fen());
-        setCoach(null, 'Ответ тренера', [verdict, replyLine, tail].filter(Boolean).join(' '), []);
+        var replyLine = 'Тренер ответил ' + item.san + ': ' + describeMove(item, state.game) + '.';
+
+        if (playerDeviated) {
+          var expSan = (lastReviewed.review && lastReviewed.review.bestSan) ? lastReviewed.review.bestSan : 'другой ход';
+          setCoach('deviation', 'Не по теории',
+            'В линии здесь играют ' + expSan + '. ' + lastReviewed.san +
+            ' — уже свободная игра, зачёт по дебюту не растёт. ' + replyLine,
+            [{ san: 'Вернуть ход', score: '', action: 'undo' }]);
+        } else if (coachClass) {
+          item.classification = 'book';
+          var ownVerdict = playerVerdictText();
+          setCoach('book', coachTitle, (ownVerdict ? ownVerdict + ' ' : '') + coachText, []);
+        } else {
+          var verdict = playerVerdictText();
+          /* Только конкретика по позиции. Общий «план дебюта» больше не
+             подставляется — он повторялся после каждого хода и читался как шум. */
+          var tail = threatLine(state.game.fen());
+          setCoach(null, 'Ответ тренера', [verdict, replyLine, tail].filter(Boolean).join(' '), []);
+        }
       }
 
       if (scoreCp !== null) { setEvalScore(scoreCp, mate); }
@@ -1932,11 +1994,55 @@
     dom.coachAlts.innerHTML = '';
     if (!alts || !alts.length) { return; }
     alts.slice(0, 4).forEach(function (a) {
-      var chip = document.createElement('span');
-      chip.className = 'alt-chip';
-      chip.innerHTML = escapeHtml(a.san) + ' <span class="ev">' + escapeHtml(a.score) + '</span>';
-      dom.coachAlts.appendChild(chip);
+      var el = document.createElement(a.action ? 'button' : 'span');
+      el.className = 'alt-chip' + (a.action ? ' is-action' : '');
+      if (a.action) { el.type = 'button'; }
+      el.innerHTML = escapeHtml(a.san) +
+        (a.score ? ' <span class="ev">' + escapeHtml(a.score) + '</span>' : '');
+      if (a.action === 'undo') {
+        el.addEventListener('click', function () { undoLastPlayerMove(); });
+      }
+      dom.coachAlts.appendChild(el);
     });
+  }
+
+  /* Ход вне книги: честный вердикт вместо «нормально, но точнее …» */
+  function applyDeviationCoach(item, step) {
+    var expected = step ? step.san : '';
+    var text = 'В линии «' + (state.opening ? state.opening.name : 'дебют') + '» здесь играют ' +
+      expected + (step && step.name ? ' (' + step.name + ')' : '') + '. ' +
+      item.san + ' — это уже другая партия: дальше свободная игра и оценка движка, ' +
+      'зачёт по дебюту не растёт.';
+    setCoach('deviation', 'Не по теории', text, []);
+    state.coachFull = step && step.traps ? 'Ловушки и ошибки: ' + step.traps : (step && step.plan ? step.plan : '');
+    renderCoachAlts([{ san: 'Вернуть ход', score: '', action: 'undo' }]);
+  }
+
+  /* Откат «вольного» хода вместе с ответом тренера, если он уже успел */
+  function undoLastPlayerMove() {
+    if (!state.game || !state.history.length) { return; }
+    var guard = 0;
+    while (state.history.length && state.history[state.history.length - 1].color !== state.playerColor && guard < 4) {
+      state.game.undo();
+      state.history.pop();
+      guard++;
+    }
+    if (state.history.length && state.history[state.history.length - 1].color === state.playerColor) {
+      state.game.undo();
+      state.history.pop();
+    }
+    state.viewIndex = state.history.length;
+    state.selected = null;
+    state.legalTargets = [];
+    clearSelection();
+    renderBoard();
+    renderMoves();
+    updateCaptured();
+    updateNavButtons();
+    updateTurnIndicators();
+    updateTreeProgress();
+    setCoachNeutral('Ход возвращён', 'Сыграй по линии или продолжай — но помни: вне книги это уже свободная игра.', []);
+    haptic('select');
   }
 
   function applyCoach(res) {

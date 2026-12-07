@@ -150,8 +150,9 @@
   };
 
   var CLASSIFICATION_SIGN = {
-    brilliant: '!!', great: '!', best: '★', book: '📖',
-    good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??'
+    brilliant: '!!', great: '!', best: '★', book: '§',
+    good: '✓', inaccuracy: '?!', mistake: '?', blunder: '??',
+    deviation: '✕'
   };
 
   var strictness = 'normal';
