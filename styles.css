@@ -1844,3 +1844,72 @@ body[data-anim="off"] .piece { transition: none !important; }
 
 /* Последний ход виден сразу, но не спорит с подсветкой выбора */
 .sq.last::before { background: rgba(255, 232, 92, 0.42); }
+
+/* ---------- 17. Фигуры: объём, свет и мягкая тень ---------- */
+.piece svg { filter: drop-shadow(0 1.5px 1.1px rgba(0, 0, 0, 0.42)); }
+.piece.is-selected svg { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5)) brightness(1.06); }
+.sq.last .piece svg { filter: drop-shadow(0 1.5px 1.6px rgba(0, 0, 0, 0.5)); }
+
+/* ---------- 18. Полоса тренажёра ---------- */
+.drill-bar {
+  flex: 0 0 auto;
+  margin: 6px 12px 0;
+  padding: 10px 11px 11px;
+  border-radius: 12px;
+  background: #2b2925;
+  border: 1px solid #3a3731;
+  animation: drillIn 0.18s ease-out;
+}
+@keyframes drillIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.drill-head { display: flex; align-items: center; gap: 8px; }
+.drill-mode {
+  font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+  color: #81b64c;
+}
+.drill-bar.is-branch .drill-mode { color: #d9a441; }
+.drill-status { font-size: 12px; color: #a9a49b; }
+.drill-exit {
+  margin-left: auto; background: none; border: 0; padding: 2px 4px;
+  color: #8b877f; font-size: 12px; font-weight: 600;
+}
+
+.drill-dots { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 9px; }
+.drill-dots i {
+  width: 9px; height: 9px; border-radius: 50%;
+  background: #47433c; transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+.drill-dots i.is-done { background: #81b64c; }
+.drill-dots i.is-help { background: #d9a441; }
+.drill-dots i.is-now { background: #f5f3ee; box-shadow: 0 0 0 3px rgba(245, 243, 238, 0.16); }
+
+.drill-actions { display: flex; gap: 8px; }
+.drill-btn {
+  flex: 1 1 auto; height: 34px; border: 0; border-radius: 9px;
+  background: #3c3934; color: #f0ede6;
+  font-size: 12.5px; font-weight: 650;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.drill-btn:active { transform: scale(0.985); }
+.drill-btn--alt { flex: 0 0 auto; padding: 0 12px; background: #34322d; }
+.drill-btn .icon { width: 15px; height: 15px; }
+
+/* В режиме тренажёра оценка не нужна — числа отвлекают от теории */
+body.is-drill .eval-bar { display: none; }
+
+/* ---------- 19. Дороже на вид: глубина клеток и объём фигур ---------- */
+.sq { background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(0, 0, 0, 0.045)); }
+.piece svg { filter: drop-shadow(0 2px 2.2px rgba(0, 0, 0, 0.5)); }
+.sq.last .piece svg, .piece.is-dragging svg { filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.55)); }
+.board {
+  box-shadow: 0 10px 22px -10px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.05);
+}
+
+/* Подсказка про тренажёр в панели тренера */
+.coach-tip {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-top: 8px; padding: 5px 9px;
+  border-radius: 8px; background: rgba(129, 182, 76, 0.14);
+  color: #a8d174; font-size: 11.5px; font-weight: 600;
+}
+.coach-tip .icon { width: 13px; height: 13px; }

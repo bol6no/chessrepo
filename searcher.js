@@ -515,11 +515,40 @@
       var exactN = Math.min(5, rootSnapshot.length);
       for (var e = 0; e < exactN; e++) {
         var childE = makeMove(pos, rootSnapshot[e].mv);
-        var exact = -this.negamax(childE, completed - 1, -INF, INF, 1);
+        /* Минимум один полуход: при completed = 1 глубина 0 уходила в
+           quiescence, а тот не видит мата — мат в один оценивался как +9.86
+           вместо мата. */
+        var exact = -this.negamax(childE, Math.max(1, completed - 1), -INF, INF, 1);
         if (this.aborted) { break; }
         rootSnapshot[e].score = exact;
         rootSnapshot[e].exact = true;
-        if (e === 0) { bestScore = exact; }
+      }
+      /* Лучший выбираем именно по точным оценкам: rootSnapshot[0] — это не
+         обязательно лучший ход (порядок корневой, а не по счёту), из-за чего
+         мат в один отдавался как «+9.86». */
+      var bestExact = -INF;
+      var bestExactMv = bestMove;
+      for (var q = 0; q < rootSnapshot.length; q++) {
+        if (!rootSnapshot[q].exact) { continue; }
+        if (rootSnapshot[q].score > bestExact) {
+          bestExact = rootSnapshot[q].score;
+          bestExactMv = rootSnapshot[q].mv;
+        }
+      }
+      if (bestExact > -INF) { bestScore = bestExact; bestMove = bestExactMv; }
+
+      /* Защита от пата: в quiescence пат не виден (там нет генерации ходов),
+         поэтому ферзь «ловил» ничью вместо мата. На корне это дешево: если
+         лучший ход ведёт в пат — берём следующий по счёту. */
+      var ordered = rootSnapshot.slice().filter(function (r) { return r.exact; });
+      ordered.sort(function (a, b) { return b.score - a.score; });
+      for (var oi = 0; oi < ordered.length; oi++) {
+        var after = makeMove(pos, ordered[oi].mv);
+        var reply = legalMoves(after, false);
+        if (reply.length === 0 && !inCheck(after)) { continue; }   /* это пат */
+        bestMove = ordered[oi].mv;
+        bestScore = ordered[oi].score;
+        break;
       }
     }
 

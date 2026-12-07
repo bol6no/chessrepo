@@ -235,7 +235,9 @@
     lastMate: null,
     hint: null,
     filter: 'all',
-    query: ''
+    query: '',
+    drill: null,          /* { mode: 'line'|'branch', ... } — режим тренажёра */
+    coachFull: ''         /* полный текст «Почему?» для панели тренера */
   };
 
   var dom = {};
@@ -741,9 +743,360 @@
     }
   }
 
+  /* ==========================================================================
+     ТРЕНАЖЁР ДЕБЮТОВ
+     Смысл режима: играешь не «фри-флекс с тренером», а линию по памяти.
+     Тренер молчит до твоего хода, подсказку надо брать осознанно (кнопка
+     «Не помню»), прогресс по каждому полуходу сохраняется в localStorage.
+     Ветки — отдельный дрилл: соперник свернул с теории, ты ищешь ответ.
+     ========================================================================== */
+
+  function drillData(id) {
+    if (!store.drill) { store.drill = {}; }
+    if (!store.drill[id]) {
+      store.drill[id] = { learned: {}, helped: {}, branches: {}, misses: 0 };
+    }
+    return store.drill[id];
+  }
+
+  function sameSan(a, b) {
+    function norm(x) {
+      return String(x || '')
+        .replace(/[+#!?]/g, '')
+        .replace(/0-0-0/g, 'O-O-O')
+        .replace(/0-0/g, 'O-O')
+        .replace(/[^a-zA-Z0-9\-]/g, '')
+        .toLowerCase();
+    }
+    return norm(a) === norm(b);
+  }
+
+  function drillLine() {
+    return state.opening ? state.opening.moves : [];
+  }
+
+  function startDrill() {
+    if (!state.opening) {
+      toast('Сначала выбери дебют');
+      return;
+    }
+    var id = state.opening.id;
+    startGame(id, true);
+    state.drill = { mode: 'line', streak: 0, index: 0, correct: 0 };
+    document.body.classList.add('is-drill');
+    if (dom.drillBar) {
+      dom.drillBar.hidden = false;
+      dom.drillBar.classList.remove('is-branch');
+    }
+    if (dom.btnDrillHint) { dom.btnDrillHint.hidden = false; }
+    drillRender();
+    drillAdvance();
+    toast('Тренажёр линии · играй по памяти');
+  }
+
+  function exitDrill() {
+    if (!state.drill) { return; }
+    state.drill = null;
+    document.body.classList.remove('is-drill');
+    if (dom.drillBar) { dom.drillBar.hidden = true; }
+    setCoachNeutral('Свободная игра', 'Тренажёр выключен — тренер снова объясняет каждый ход.', []);
+    toast('Тренажёр выключен');
+  }
+
+  function drillMoverAt(ply) {
+    return ply % 2 === 0 ? 'w' : 'b';
+  }
+
+  function drillRender() {
+    if (!dom.drillDots) { return; }
+    var isBranch = !!(state.drill && state.drill.mode === 'branch');
+    if (dom.drillMode) { dom.drillMode.textContent = isBranch ? 'Ветки' : 'Линия'; }
+
+    if (isBranch) {
+      var branches = Openings.branchesOf(state.opening);
+      var html = '';
+      for (var bi = 0; bi < branches.length; bi++) {
+        var cls = '';
+        if (state.drill.doneMap && state.drill.doneMap[branches[bi].id]) { cls = 'is-done'; }
+        if (!cls && bi === state.drill.index) { cls = 'is-now'; }
+        html += '<i class="' + cls + '"></i>';
+      }
+      dom.drillDots.innerHTML = html;
+      if (dom.drillStatus) {
+        dom.drillStatus.textContent = 'Позиция ' + Math.min(state.drill.index + 1, branches.length) +
+          ' из ' + branches.length + ' · решено ' + (state.drill.correct || 0);
+      }
+      return;
+    }
+
+    var line = drillLine();
+    var data = drillData(state.opening.id);
+    var ply = state.history.length;
+    var dots = '';
+    for (var i = 0; i < line.length; i++) {
+      var c = '';
+      if (data.learned[i]) { c = 'is-done'; }
+      else if (data.helped[i]) { c = 'is-help'; }
+      if (!c && i === ply) { c = 'is-now'; }
+      dots += '<i class="' + (c || '') + '"></i>';
+    }
+    dom.drillDots.innerHTML = dots;
+
+    var known = 0;
+    for (var k = 0; k < line.length; k++) { if (data.learned[k]) { known++; } }
+    if (dom.drillStatus) {
+      dom.drillStatus.textContent = 'Ход ' + Math.min(ply + 1, line.length) + ' из ' + line.length +
+        ' · без подсказок ' + known;
+    }
+  }
+
+  /* Ходы тренера в дрилле идут из книги мгновенно, без движка и разбора */
+  function drillAdvance() {
+    if (!state.drill || state.drill.mode !== 'line' || !state.game) { return; }
+    var line = drillLine();
+    var ply = state.history.length;
+    if (ply >= line.length) { drillFinishLine(); return; }
+
+    if (drillMoverAt(ply) !== state.playerColor) {
+      var mv = findBookMoveObject(line[ply].san);
+      if (!mv) { drillFinishLine(); return; }
+      setTimeout(function () {
+        if (!state.drill) { return; }
+        doMove(mv, { engine: true, noReview: true });
+        drillRender();
+        drillAdvance();
+      }, 230);
+      return;
+    }
+
+    var step = line[ply];
+    setCoach('neutral', 'Ход ' + (Math.floor(ply / 2) + 1) + ' · твой',
+      'Вспомни теорию. Если не идёт — «Не помню», это нормально: с подсказкой ход тоже запоминается.', []);
+    state.coachFull = step && step.plan ? step.plan : '';
+    drillRender();
+  }
+
+  function drillAfterPlayerMove(item) {
+    if (!state.drill) { return; }
+    if (state.drill.mode === 'branch') { drillAfterBranchMove(item); return; }
+
+    var ply = state.history.length - 1;
+    var step = drillLine()[ply];
+    if (!step) { return; }
+    var data = drillData(state.opening.id);
+
+    if (sameSan(item.san, step.san)) {
+      data.learned[ply] = 1;
+      delete data.helped[ply];
+      state.drill.streak = (state.drill.streak || 0) + 1;
+      saveStore();
+      setCoach('best', 'Верно · ' + (step.name || 'теория'), step.plan || '', []);
+      state.coachFull = step.traps ? 'Ловушки и ошибки: ' + step.traps : '';
+      haptic('success');
+      drillRender();
+      /* Даём прочитать объяснение: иначе следующий вопрос затирал его мгновенно */
+      setTimeout(function () {
+        if (state.drill && state.drill.mode === 'line') { drillAdvance(); }
+      }, 1250);
+      return;
+    }
+
+    data.misses = (data.misses || 0) + 1;
+    state.drill.streak = 0;
+    saveStore();
+    drillUndo();
+    setCoach('blunder', 'Не теория',
+      'В этой позиции линия играет ' + step.san + '. ' + item.san +
+      ' — не ошибка на доске, но это уже другая партия. Вернись и попробуй снова.', []);
+    state.coachFull = step.plan || '';
+    haptic('error');
+    drillRender();
+  }
+
+  function drillUndo() {
+    if (!state.history.length || !state.game) { return; }
+    state.game.undo();
+    state.history.pop();
+    state.viewIndex = state.history.length;
+    clearSelection();
+    renderBoard();
+    renderMoves();
+    updateNavButtons();
+    updateCaptured();
+    updateTurnIndicators();
+  }
+
+  /* «Не помню» — показываем ход и играем его за игрока */
+  function drillHint() {
+    if (!state.drill) { return; }
+    if (state.drill.mode === 'branch') { drillBranchHint(); return; }
+    var ply = state.history.length;
+    var step = drillLine()[ply];
+    if (!step) { return; }
+    var mv = findBookMoveObject(step.san);
+    if (!mv) { return; }
+    var data = drillData(state.opening.id);
+    data.helped[ply] = 1;
+    saveStore();
+    doMove(mv, { engine: true, noReview: true });
+    setCoach('book', step.san + ' · ' + (step.name || 'теория'), step.plan || '', []);
+    state.coachFull = step.traps ? 'Ловушки и ошибки: ' + step.traps : '';
+    drillRender();
+    setTimeout(function () {
+      if (state.drill && state.drill.mode === 'line') { drillAdvance(); }
+    }, 1250);
+  }
+
+  function drillFinishLine() {
+    var data = drillData(state.opening.id);
+    var line = drillLine();
+    var known = 0, helped = 0;
+    for (var i = 0; i < line.length; i++) {
+      if (data.learned[i]) { known++; } else if (data.helped[i]) { helped++; }
+    }
+    var mine = 0;
+    for (var m2 = 0; m2 < line.length; m2++) {
+      if (drillMoverAt(m2) === state.playerColor) { mine++; }
+    }
+    var branches = Openings.branchesOf(state.opening);
+    var tail = branches.length
+      ? ' Дальше главное: соперник почти никогда не идёт линией — жми «Ветки», там ' + branches.length + ' типовых развилок.'
+      : '';
+    var verdict = known === mine ? 'Чисто: всю линию вспомнил сам.'
+      : 'Сам вспомнил ' + known + ' из ' + mine + ' своих ходов' + (helped ? ', с подсказкой ' + helped : '') + '.';
+    setCoach('brilliant', 'Линия пройдена', verdict + tail, []);
+    state.coachFull = '';
+    haptic('success');
+    if (dom.drillStatus) { dom.drillStatus.textContent = 'Линия пройдена · ' + known + '/' + line.length; }
+    drillRender();
+  }
+
+  /* ---------- Ветки ---------- */
+  function startBranchDrill() {
+    if (!state.opening) { return; }
+    var branches = Openings.branchesOf(state.opening);
+    if (!branches.length) {
+      toast('Для этого дебюта веток пока нет');
+      return;
+    }
+    startGame(state.opening.id, true);
+    state.drill = { mode: 'branch', index: 0, correct: 0, doneMap: {} };
+    document.body.classList.add('is-drill');
+    if (dom.drillBar) {
+      dom.drillBar.hidden = false;
+      dom.drillBar.classList.add('is-branch');
+    }
+    if (dom.btnDrillHint) { dom.btnDrillHint.hidden = true; }
+    drillLoadBranch(0);
+    toast('Ветки · ' + branches.length + ' позиций');
+  }
+
+  function drillLoadBranch(index) {
+    var branches = Openings.branchesOf(state.opening);
+    var b = branches[index];
+    if (!b) { drillFinishBranches(); return; }
+
+    state.drill.index = index;
+    state.game = new ChessCtor();
+    state.history = [];
+    state.viewIndex = 0;
+    state.gameOver = false;
+    state.thinking = false;
+    state.selected = null;
+    state.legalTargets = [];
+    state.startFen = state.game.fen();
+    state.drillTarget = b.reply;
+
+    for (var i = 0; i < b.line.length; i++) {
+      var m = state.game.move(b.line[i]);
+      if (!m) { break; }
+      state.history.push({
+        san: m.san, from: m.from, to: m.to, promotion: m.promotion || null,
+        color: m.color, piece: m.piece, captured: m.captured || null,
+        fenAfter: state.game.fen(), classification: 'book', review: null
+      });
+    }
+    state.viewIndex = state.history.length;
+    state.slideFrom = null;
+    state.slideTo = null;
+    if (dom.gameVariantName) { dom.gameVariantName.textContent = b.name; }
+
+    renderBoard();
+    renderMoves();
+    renderTree();
+    updateCaptured();
+    updateNavButtons();
+    updateTurnIndicators();
+
+    var lastSan = b.line.length ? b.line[b.line.length - 1] : '';
+    var lastMover = b.line.length % 2 === 1 ? 'белые' : 'чёрные';
+    var moveNo = Math.ceil((b.line.length) / 2);
+    setCoachNeutral(b.name,
+      'Соперник сыграл ' + moveNo + '.' + lastSan + ' (' + lastMover + '). ' +
+      'Найди правильный ход за ' + (state.playerColor === 'w' ? 'белых' : 'чёрных') + '.', []);
+    state.coachFull = '';
+    drillRender();
+  }
+
+  function drillAfterBranchMove(item) {
+    var branches = Openings.branchesOf(state.opening);
+    var b = branches[state.drill.index];
+    if (!b) { return; }
+    var data = drillData(state.opening.id);
+
+    if (sameSan(item.san, b.reply)) {
+      state.drill.correct = (state.drill.correct || 0) + 1;
+      state.drill.doneMap = state.drill.doneMap || {};
+      state.drill.doneMap[b.id] = 1;
+      data.branches[b.id] = 1;
+      saveStore();
+      setCoach('best', 'Верно · ' + b.name, b.why || '', []);
+      state.coachFull = '';
+      haptic('success');
+      drillRender();
+      setTimeout(function () {
+        if (!state.drill || state.drill.mode !== 'branch') { return; }
+        drillLoadBranch(state.drill.index + 1);
+      }, 1900);
+      return;
+    }
+
+    drillUndo();
+    setCoach('blunder', 'Пока не то',
+      'Здесь играют ' + b.reply + '. Попробуй ещё раз — подсказка появится со второй попытки.', []);
+    state.coachFull = '';
+    state.drill.tries = (state.drill.tries || 0) + 1;
+    haptic('error');
+    if (state.drill.tries % 2 === 0) { drillBranchHint(); }
+    drillRender();
+  }
+
+  function drillBranchHint() {
+    var branches = Openings.branchesOf(state.opening);
+    var b = branches[state.drill.index];
+    if (!b) { return; }
+    setCoach('book', b.reply + ' · ' + b.name, b.why || '', []);
+    state.coachFull = '';
+  }
+
+  function drillFinishBranches() {
+    var branches = Openings.branchesOf(state.opening);
+    setCoach('brilliant', 'Ветки пройдены',
+      'Правильно: ' + (state.drill.correct || 0) + ' из ' + branches.length + '. ' +
+      'Прогони ещё раз через день — развилки забываются быстрее линии.', []);
+    state.coachFull = '';
+    if (dom.drillStatus) { dom.drillStatus.textContent = 'Ветки пройдены'; }
+    drillRender();
+  }
+
   function startGame(openingId, silent) {
     var op = Openings.byId(openingId);
     if (!op) { return; }
+    if (state.drill) {
+      state.drill = null;
+      document.body.classList.remove('is-drill');
+      if (dom.drillBar) { dom.drillBar.hidden = true; }
+    }
 
     state.opening = op;
     state.playerColor = op.side;
@@ -791,6 +1144,14 @@
       op.keyIdea,
       []
     );
+    /* Разово объясняем, где тренажёр: иконка-мишень в шапке партии */
+    if (dom.coachText && !store.drillHintSeen) {
+      dom.coachText.innerHTML = escapeHtml(op.keyIdea) +
+        '<span class="coach-tip"><svg class="icon" viewBox="0 0 24 24"><use href="#i-target"></use></svg>' +
+        'Тренажёр: иконка мишени сверху — линия и ветки по памяти</span>';
+      store.drillHintSeen = true;
+      saveStore();
+    }
     showScreen('game');
     closePanels();
 
@@ -1066,6 +1427,15 @@
 
     /* обновляем книжную полосу прогресса */
     updateTreeProgress();
+
+    /* Тренажёр: движок молчит, ход сверяется с книгой */
+    if (state.drill && !options.engine) {
+      if (item.color === state.playerColor) {
+        var drillItem = item;
+        setTimeout(function () { drillAfterPlayerMove(drillItem); }, 45);
+      }
+      return item;
+    }
 
     /* Разбор запускаем только для хода игрока (и только если это не ветка дерева) */
     if (item.color === state.playerColor && !options.engine && !options.noReview) {
@@ -1424,6 +1794,7 @@
 
   function engineReply() {
     if (!state.game || state.gameOver) { return; }
+    if (state.drill) { return; }          /* в тренажёре ходы идут из книги */
     if (state.game.turn() === state.playerColor) { return; }
     if (state.viewIndex !== state.history.length) { return; }
 
@@ -1455,7 +1826,20 @@
         /* Быстрый поиск считает глубину 4 за ~200 мс. Глубина 1–2 (как было
            раньше) — это игра без просмотра ответа: именно так движок и
            подставлял ферзя, оценивая позицию как «небольшое преимущество». */
-        var depth = settings.level === 'hard' ? 4 : 3;
+        /* В окончаниях ветвление маленькое — можно позволить глубину выше. */
+        var heavy = 0;
+        try {
+          var bd = state.game.board();
+          for (var br = 0; br < 8; br++) {
+            for (var bf = 0; bf < 8; bf++) {
+              var cell = bd[br][bf];
+              if (!cell) { continue; }
+              if (cell.type === 'p' || cell.type === 'k') { continue; }
+              heavy++;
+            }
+          }
+        } catch (e) { heavy = 99; }
+        var depth = heavy <= 6 ? 6 : (settings.level === 'hard' ? 4 : 3);
         var result = null;
         try {
           result = Engine.search(fen, { depth: depth, timeMs: 900, maxNodes: 200000 });
@@ -1534,6 +1918,7 @@
     }
     if (dom.coachTitle) { dom.coachTitle.textContent = title || ''; }
     if (dom.coachText) { dom.coachText.textContent = text || ''; }
+    state.coachShort = text || '';
     renderCoachAlts(alts || []);
     requestAnimationFrame(fitBoard);
   }
@@ -2131,6 +2516,14 @@
       coachText: $('#coachText'),
       coachAlts: $('#coachAlts'),
       coachMore: $('#coachMore'),
+      btnDrill: $('#btnDrill'),
+      drillBar: $('#drillBar'),
+      drillMode: $('#drillMode'),
+      drillStatus: $('#drillStatus'),
+      drillDots: $('#drillDots'),
+      btnDrillHint: $('#btnDrillHint'),
+      btnDrillBranch: $('#btnDrillBranch'),
+      btnDrillExit: $('#btnDrillExit'),
 
       gameTabs: $('#gameTabs'),
       panelReview: $('#panelReview'),
@@ -2412,9 +2805,28 @@
       finishGame('resign');
     });
 
+    /* «Подробнее» в панели тренера: короткая идея остаётся, по тапу
+       раскрывается полный разбор с ловушками. */
     on(dom.coachMore, 'click', function () {
+      if (state.coachFull && dom.coachText) {
+        var open = dom.coachPanel.classList.contains('is-open');
+        dom.coachText.textContent = open ? (state.coachShort || dom.coachText.textContent) : state.coachFull;
+        dom.coachPanel.classList.toggle('is-open', !open);
+        haptic('select');
+        return;
+      }
       if (dom.coachPanel) { dom.coachPanel.classList.toggle('is-open'); }
     });
+
+    if (dom.btnDrill) {
+      on(dom.btnDrill, 'click', function () {
+        if (state.drill) { exitDrill(); } else { startDrill(); }
+        haptic('select');
+      });
+    }
+    if (dom.btnDrillHint) { on(dom.btnDrillHint, 'click', drillHint); }
+    if (dom.btnDrillBranch) { on(dom.btnDrillBranch, 'click', startBranchDrill); }
+    if (dom.btnDrillExit) { on(dom.btnDrillExit, 'click', function () { exitDrill(); }); }
 
     on(dom.gameTabs, 'click', function (e) {
       var tab = e.target.closest ? e.target.closest('.tab') : null;

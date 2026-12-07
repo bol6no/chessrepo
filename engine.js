@@ -359,10 +359,91 @@
       score += (cColor === 'w' ? bonus : -bonus);
     }
 
+    /* ---------- ЭНДШПИЛЬ ----------
+       Раньше здесь был только материал + миттельшпильные PST, поэтому в
+       окончаниях движок «не понимал» ни активного короля, ни проходных пешек.
+       Отсюда жалобы на слабую игру в конце партии. */
+    var piecesLeft = 0;
+    for (var pl = 0; pl < 64; pl++) {
+      var plc = board[pl];
+      if (plc && pieceType(plc) !== 'p' && pieceType(plc) !== 'k') { piecesLeft++; }
+    }
+    if (piecesLeft <= 6) {
+      var centerIdx = [27, 28, 35, 36];
+      /* Король в центре в эндшпиле — сила, а не слабость */
+      for (var ck = 0; ck < 2; ck++) {
+        var kColor = ck === 0 ? 'w' : 'b';
+        var kIdx = kingIdx[kColor];
+        if (kIdx < 0) { continue; }
+        var kSign = kColor === 'w' ? 1 : -1;
+        var kf = kIdx % 8, kr = Math.floor(kIdx / 8);
+        var distToCenter = Math.abs(3.5 - kf) + Math.abs(3.5 - kr);
+        score += kSign * Math.round((7 - distToCenter * 2) * 4);
+        for (var ci2 = 0; ci2 < centerIdx.length; ci2++) {
+          if (kIdx === centerIdx[ci2]) { score += kSign * 12; }
+        }
+      }
+
+      /* Проходные пешки: чем ближе к превращению, тем дороже */
+      for (var pp = 0; pp < 64; pp++) {
+        var pawn = board[pp];
+        if (!pawn || pieceType(pawn) !== 'p') { continue; }
+        var isW = isWhitePiece(pawn);
+        var pf = pp % 8, pr = Math.floor(pp / 8);      /* pr 0 = 8-я горизонталь */
+        var blockedOrBehind = false;
+        for (var af = Math.max(0, pf - 1); af <= Math.min(7, pf + 1); af++) {
+          for (var k2 = 0; k2 < 8; k2++) {
+            var sq2 = k2 * 8 + af;
+            if (isW ? (k2 < pr) : (k2 > pr)) { continue; }
+            var blocker = board[sq2];
+            if (blocker && pieceType(blocker) === 'p' && isWhitePiece(blocker) !== isW) {
+              blockedOrBehind = true;
+            }
+          }
+        }
+        if (blockedOrBehind) { continue; }
+        var avan = isW ? (6 - pr) : (pr - 1);           /* пройдено клеток */
+        var bonusByRank = [0, 8, 16, 32, 56, 96, 150];
+        score += (isW ? 1 : -1) * (bonusByRank[Math.max(0, Math.min(6, avan))] || 0);
+      }
+
+      /* Мат одинокому королю: загоняем его к краю и подводим своего короля */
+      var wPieces = 0, bPieces = 0;
+      for (var q3 = 0; q3 < 64; q3++) {
+        var qc3 = board[q3];
+        if (!qc3) { continue; }
+        var qt = pieceType(qc3);
+        if (qt === 'k' || qt === 'p') { continue; }
+        if (isWhitePiece(qc3)) { wPieces++; } else { bPieces++; }
+      }
+      if (wPieces >= 1 && bPieces === 0) {
+        var bk = kingIdx.b, wk = kingIdx.w;
+        if (bk >= 0 && wk >= 0) {
+          var bf2 = bk % 8, br2 = Math.floor(bk / 8);
+          var edge = Math.min(bf2, 7 - bf2, br2, 7 - br2);
+          score += (3 - edge) * 12;
+          var dist = Math.abs(bf2 - (wk % 8)) + Math.abs(br2 - Math.floor(wk / 8));
+          score += (14 - dist) * 6;
+
+        }
+      } else if (bPieces >= 1 && wPieces === 0) {
+        var wk2 = kingIdx.w, bk2 = kingIdx.b;
+        if (wk2 >= 0 && bk2 >= 0) {
+          var wf2 = wk2 % 8, wr2 = Math.floor(wk2 / 8);
+          var edge2 = Math.min(wf2, 7 - wf2, wr2, 7 - wr2);
+          score -= (3 - edge2) * 12;
+          var dist2 = Math.abs(wf2 - (bk2 % 8)) + Math.abs(wr2 - Math.floor(bk2 / 8));
+          score -= (14 - dist2) * 6;
+        }
+      }
+    }
+
     /* Дебют: позиционные бонусы (PST, центр, развитие) весят меньше.
        Без этого ровная позиция Пирца показывала +1.5 белым. */
     var openingPhase = clamp01(nonPawnMaterial / 6400);
-    var positionalFactor = 0.55 + 0.45 * (1 - openingPhase);
+    /* В эндшпиле позиционные термины наоборот важнее материала, поэтому
+       коэффициент не опускаем ниже 1: король и проходные решают партию. */
+    var positionalFactor = piecesLeft <= 6 ? 1 : (0.55 + 0.45 * (1 - openingPhase));
     var positional = score - materialScore;
     score = materialScore + positional * positionalFactor;
 
