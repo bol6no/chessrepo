@@ -11,6 +11,56 @@
   <meta name="description" content="Шахматный тренажёр дебютов с разбором ходов в стиле Game Review" />
   <title>Темпо — тренер по дебютам</title>
   <link rel="stylesheet" href="styles.css?v=20261208d" />
+  <script>
+  /* Страховка от «белого экрана»: если какой-то файл не доехал, вместо пустоты
+     появляется понятная плашка с причиной и кнопкой обновления. */
+  (function () {
+    var shown = false;
+    function panel(title, detail) {
+      if (shown) { return; }
+      shown = true;
+      var wrap = document.createElement('div');
+      wrap.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:#1c1a18;' +
+        'color:#e8e6e1;font:600 15px/1.45 -apple-system,system-ui,sans-serif;padding:28px 22px;' +
+        'display:flex;flex-direction:column;gap:14px;justify-content:center;text-align:center');
+      var h = document.createElement('div');
+      h.textContent = title;
+      h.setAttribute('style', 'font-size:19px;font-weight:800');
+      var d = document.createElement('div');
+      d.textContent = detail || '';
+      d.setAttribute('style', 'font-size:13px;font-weight:500;color:#a8a49b;word-break:break-word');
+      var b = document.createElement('button');
+      b.textContent = 'Обновить';
+      b.setAttribute('style', 'margin:6px auto 0;padding:13px 26px;border:0;border-radius:12px;' +
+        'background:#81b64c;color:#15140f;font:800 15px -apple-system,system-ui,sans-serif');
+      b.onclick = function () { location.reload(); };
+      wrap.appendChild(h); wrap.appendChild(d); wrap.appendChild(b);
+      document.body.appendChild(wrap);
+    }
+    window.__tempoFail = panel;
+    window.addEventListener('error', function (e) {
+      var msg = e && (e.message || (e.target && e.target.src ? 'не загрузился файл ' + e.target.src : ''));
+      if (msg) { panel('Что-то не загрузилось', String(msg).slice(0, 220)); }
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) {
+      var m = e && e.reason && (e.reason.message || e.reason);
+      if (m) { panel('Сбой в приложении', String(m).slice(0, 220)); }
+    });
+    document.addEventListener('DOMContentLoaded', function () {
+      setTimeout(function () {
+        if (window.Chess) { return; }
+        var s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js';
+        s.onload = function () { location.reload(); };
+        s.onerror = function () {
+          panel('Не загрузился шахматный движок',
+            'Файл chess.min.js недоступен. Проверь соединение и обнови страницу.');
+        };
+        document.head.appendChild(s);
+      }, 1200);
+    });
+  })();
+  </script>
 </head>
 <body data-board="green" data-anim="on">
 
@@ -844,7 +894,7 @@
   <div class="toast" id="toast" hidden></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chess.js@0.10.3/chess.min.js"></script>
+<script src="vendor/chess.min.js?v=20261208d"></script>
 <script src="openings.js?v=20261208d"></script>
 <script src="searcher.js?v=20261208d"></script>
   <script src="engine.js?v=20261208d"></script>
