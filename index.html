@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="Шахматный тренажёр дебютов с разбором ходов в стиле Game Review" />
   <title>Темпо — тренер по дебютам</title>
-  <link rel="stylesheet" href="styles.css?v=20261208e" />
+  <link rel="stylesheet" href="styles.css?v=20261208f" />
   <script>
   /* Страховка от «белого экрана».
      Если приложение вообще не отрисовалось — на весь экран понятная плашка.
@@ -554,10 +554,12 @@
         </div>
         <div class="rush-board-shell">
           <div class="board" id="rushBoard"></div>
+          <div class="rush-pop" id="rushPop" hidden></div>
         </div>
         <div class="rush-who" id="rushWho"><i class="dot"></i><span>Ты играешь белыми</span></div>
         <div class="rush-feed" id="rushFeed">Твой ход</div>
         <div class="rush-rating" id="rushRating"></div>
+        <div class="rush-log" id="rushLog"></div>
         <div class="rush-actions">
           <button class="btn btn-ghost btn-sm" id="btnRushSkip" type="button">Пропустить</button>
           <button class="btn btn-ghost btn-sm" id="btnRushFlip" type="button">Перевернуть</button>
@@ -931,12 +933,12 @@
   <div class="toast" id="toast" hidden></div>
 </div>
 
-<script src="vendor/chess.min.js?v=20261208e"></script>
-<script src="openings.js?v=20261208e"></script>
-<script src="searcher.js?v=20261208e"></script>
-  <script src="engine.js?v=20261208e"></script>
-  <script src="tactics.js?v=20261208e"></script>
-<script src="rush.js?v=20261208e"></script>
-  <script src="app.js?v=20261208e"></script>
+<script src="vendor/chess.min.js?v=20261208f"></script>
+<script src="openings.js?v=20261208f"></script>
+<script src="searcher.js?v=20261208f"></script>
+  <script src="engine.js?v=20261208f"></script>
+  <script src="tactics.js?v=20261208f"></script>
+<script src="rush.js?v=20261208f"></script>
+  <script src="app.js?v=20261208f"></script>
 </body>
 </html>

@@ -512,16 +512,27 @@
     this.deadline = Date.now() + Math.max(250, Math.round(timeMs * 0.4));
     this.aborted = false;
     if (completed > 0) {
-      var exactN = Math.min(5, rootSnapshot.length);
-      for (var e = 0; e < exactN; e++) {
-        var childE = makeMove(pos, rootSnapshot[e].mv);
+      /* Снимок приходит в порядке перебора, а не по счёту. Пересчитывать
+         «первые пять» — значит пересчитывать случайные ходы: матующий ход
+         мог остаться с оценкой границы окна (99999), и корень выбирал
+         пустой ход вроде h4 вместо мата в один. Поэтому берём кандидатов
+         по убыванию оценки и обязательно всех, у кого оценка матовая. */
+      var byScore = rootSnapshot.slice().sort(function (a, b) { return b.score - a.score; });
+      var exactList = byScore.slice(0, Math.min(6, byScore.length));
+      for (var mi = 0; mi < byScore.length; mi++) {
+        if (Math.abs(byScore[mi].score) > MATE - 1000 && exactList.indexOf(byScore[mi]) < 0) {
+          exactList.push(byScore[mi]);
+        }
+      }
+      for (var e = 0; e < exactList.length; e++) {
+        var childE = makeMove(pos, exactList[e].mv);
         /* Минимум один полуход: при completed = 1 глубина 0 уходила в
            quiescence, а тот не видит мата — мат в один оценивался как +9.86
            вместо мата. */
         var exact = -this.negamax(childE, Math.max(1, completed - 1), -INF, INF, 1);
         if (this.aborted) { break; }
-        rootSnapshot[e].score = exact;
-        rootSnapshot[e].exact = true;
+        exactList[e].score = exact;
+        exactList[e].exact = true;
       }
       /* Лучший выбираем именно по точным оценкам: rootSnapshot[0] — это не
          обязательно лучший ход (порядок корневой, а не по счёту), из-за чего
@@ -541,6 +552,7 @@
          поэтому ферзь «ловил» ничью вместо мата. На корне это дешево: если
          лучший ход ведёт в пат — берём следующий по счёту. */
       var ordered = rootSnapshot.slice().filter(function (r) { return r.exact; });
+      if (!ordered.length) { ordered = exactList.slice(); }
       ordered.sort(function (a, b) { return b.score - a.score; });
       for (var oi = 0; oi < ordered.length; oi++) {
         var after = makeMove(pos, ordered[oi].mv);

@@ -16,6 +16,7 @@ var Rush = (function () {
 
   var state = {
     screen: 'intro',       /* intro | play | over */
+    log: [],               /* последние решения — чтобы ответ не исчезал */
     flip: false,           /* доска снизу тем цветом, которым играешь ты */
     flipManual: null,      /* если игрок перевернул доску сам — уважаем выбор */
     playerColor: 'w',
@@ -268,14 +269,19 @@ var Rush = (function () {
       try { state.game.move({ from: from, to: to, promotion: promo || 'q' }); } catch (e) { /* ход уже проверен */ }
       renderBoard();
       feed('Верно · ' + p.san + ' · +' + gain, 'ok');
+      popScore('+' + gain, false);
+      logResult(p.san, gain, false);
       refreshHud();
-      setTimeout(nextPuzzle, 620);
+      /* 620 мс не хватало прочитать ход — держим ответ чуть дольше */
+      setTimeout(nextPuzzle, 1050);
     } else {
       state.lives--;
       state.streak = 0;
       state.wrong++;
       haptic('error');
       feed('Мимо · правильно ' + (p ? p.san : '—'), 'bad');
+      popScore('−1 жизнь', true);
+      logResult(p ? p.san : '—', 0, true);
       showSolution();
       refreshHud();
       if (state.lives <= 0) {
@@ -284,6 +290,31 @@ var Rush = (function () {
         setTimeout(nextPuzzle, 1300);
       }
     }
+  }
+
+  function popScore(text, bad) {
+    if (!dom.pop) { return; }
+    dom.pop.hidden = true;
+    dom.pop.textContent = text;
+    dom.pop.className = 'rush-pop' + (bad ? ' is-bad' : '');
+    /* перезапуск анимации: без этого второй раз она не проигрывается */
+    void dom.pop.offsetWidth;
+    dom.pop.hidden = false;
+  }
+
+  function logResult(san, gain, bad) {
+    state.log.unshift({ san: san, gain: gain, bad: !!bad });
+    if (state.log.length > 3) { state.log.length = 3; }
+    if (!dom.log) { return; }
+    var html = '';
+    for (var i = 0; i < state.log.length; i++) {
+      var it = state.log[i];
+      html += '<span class="item' + (it.bad ? ' is-bad' : '') + '">' +
+        (it.bad ? '✕ ' : '✓ ') + it.san +
+        (it.gain ? ' <small>' + (it.gain > 0 ? '+' : '') + it.gain + '</small>' : '') +
+        '</span>';
+    }
+    dom.log.innerHTML = html;
   }
 
   function updateWho() {
@@ -351,7 +382,7 @@ var Rush = (function () {
     state.locked = true;
     state.streak = 0;
     state.selected = null;
-    if (p) { feed('Пропуск · здесь было ' + p.san, 'bad'); }
+    if (p) { feed('Пропуск · здесь было ' + p.san, 'bad'); logResult(p.san, 0, true); }
     showSolution();
     refreshHud();
     setTimeout(function () {
@@ -383,6 +414,9 @@ var Rush = (function () {
 
   /* ---------- партия штурма ---------- */
   function start() {
+    state.log = [];
+    if (dom.log) { dom.log.innerHTML = ''; }
+    if (dom.pop) { dom.pop.hidden = true; }
     state.flipManual = null;
     state.score = 0;
     state.solved = 0;
@@ -588,6 +622,8 @@ var Rush = (function () {
       feed: $('#rushFeed'),
       rating: $('#rushRating'),
       who: $('#rushWho'),
+      pop: $('#rushPop'),
+      log: $('#rushLog'),
       overScore: $('#rushOverScore'),
       overSolved: $('#rushOverSolved'),
       overStreak: $('#rushOverStreak'),
