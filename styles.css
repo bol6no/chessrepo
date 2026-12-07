@@ -2139,3 +2139,19 @@ body.is-drill .drill-btn { height: 31px; font-size: 12px; }
 .league-score { grid-area: score; font-size: 14px; font-weight: 800; color: #a8d174; font-variant-numeric: tabular-nums; }
 .league-sub { grid-area: sub; font-size: 10.5px; color: #8e897f; }
 .league-empty { padding: 16px; text-align: center; font-size: 12px; color: var(--text-dim); background: #262421; border-radius: 10px; }
+
+/* ---------- 25. Карточка семейства дебютов ---------- */
+.op-card--family { align-items: flex-start; }
+.op-card--family .op-board { margin-top: 2px; }
+.op-variants { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.op-variant {
+  position: relative; padding: 4px 9px; border-radius: 999px;
+  border: 1px solid #43403a; background: #2e2c28; color: #cfcabf;
+  font-size: 11px; font-weight: 650; line-height: 1.25;
+}
+.op-variant:active { background: #3a382f; }
+.op-variant.has-progress { border-color: #5d8540; color: #cfe6b4; }
+.op-variant i {
+  font-style: normal; font-size: 9px; margin-left: 4px;
+  color: #8fbe5f; font-weight: 800;
+}

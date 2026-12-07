@@ -16,6 +16,7 @@ var Rush = (function () {
 
   var state = {
     screen: 'intro',       /* intro | play | over */
+    leagueMode: 'rush',    /* rush | trainer */
     level: 'normal',
     seconds: 60,
     puzzle: null,
@@ -63,6 +64,63 @@ var Rush = (function () {
   function saveNick(v) {
     try { localStorage.setItem(NICK_KEY, v); } catch (e) { /* приватный режим */ }
   }
+  var POINTS_KEY = 'tempo.points.v1';
+  var pointsTimer = null;
+
+  function tgId() {
+    try {
+      var tg = window.Telegram && window.Telegram.WebApp;
+      if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) {
+        return tg.initDataUnsafe.user.id;
+      }
+    } catch (e) { /* вне Telegram */ }
+    return null;
+  }
+
+  function pointsState() {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(POINTS_KEY) || 'null'); } catch (e) { raw = null; }
+    var week = weekStart().getTime();
+    if (!raw || raw.week !== week) { raw = { week: week, total: 0 }; }
+    return raw;
+  }
+
+  function pointsSave(st) {
+    try { localStorage.setItem(POINTS_KEY, JSON.stringify(st)); } catch (e) { /* ok */ }
+  }
+
+  /* Очки за тренажёр: копятся локально и уходят в общий зачёт с задержкой,
+     чтобы не отправлять запрос на каждый ход. */
+  function award(n) {
+    if (!n) { return 0; }
+    var st = pointsState();
+    st.total = (st.total || 0) + n;
+    pointsSave(st);
+    if (pointsTimer) { clearTimeout(pointsTimer); }
+    pointsTimer = setTimeout(submitPoints, 4000);
+    return st.total;
+  }
+
+  function submitPoints() {
+    var st = pointsState();
+    if (!st.total) { return; }
+    var payload = {
+      nick: nick().slice(0, 16),
+      score: 0,
+      solved: 0,
+      streak: 0,
+      mode: 'trainer',
+      points: st.total
+    };
+    var id = tgId();
+    if (id) { payload.tg_id = id; }
+    fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).catch(function () { /* офлайн — очки останутся локально */ });
+  }
+
   function weekStart() {
     var d = new Date();
     var day = (d.getDay() + 6) % 7;              /* 0 = понедельник */
@@ -325,6 +383,8 @@ var Rush = (function () {
       mode: 'rush',
       points: state.score
     };
+    var tg = tgId();
+    if (tg) { payload.tg_id = tg; }
     fetch(API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -338,26 +398,39 @@ var Rush = (function () {
       .catch(function () { /* офлайн — рекорд остался на устройстве */ });
   }
 
-  function fetchLeague() {
-    return fetch(API + '?order=score.desc&limit=200', { headers: { 'Accept': 'application/json' } })
+  function fetchLeague(mode) {
+    var metric = mode === 'trainer' ? 'points' : 'score';
+    return fetch(API + '?order=' + metric + '.desc&limit=200', { headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.json(); })
       .then(function (res) {
         if (!res || !res.ok || !res.rows) { return []; }
         var start = weekStart().getTime();
-        var mine = nick().toLowerCase();
+        var mineNick = nick().toLowerCase();
+        var mineTg = tgId();
         var rows = res.rows.filter(function (row) {
           var t = Date.parse(row.created_at);
-          return isFinite(t) && t >= start && row.mode === 'rush';
+          return isFinite(t) && t >= start && row.mode === mode;
         });
-        /* по одному лучшему результату на игрока */
-        var byNick = {};
+        /* один лучший результат на игрока: по telegram id, иначе по нику */
+        var best = {};
         rows.forEach(function (r) {
-          var key = String(r.nick || '—').toLowerCase();
-          if (!byNick[key] || byNick[key].score < r.score) { byNick[key] = r; }
+          var key = r.tg_id ? 'tg:' + r.tg_id : 'nick:' + String(r.nick || '—').toLowerCase();
+          var val = metric === 'trainer' ? (r.points || 0) : (r.score || 0);
+          var prev = best[key];
+          var prevVal = prev ? (metric === 'trainer' ? (prev.points || 0) : (prev.score || 0)) : -1;
+          if (!prev || val > prevVal) { best[key] = r; }
         });
-        var list = Object.keys(byNick).map(function (k) { return byNick[k]; });
-        list.sort(function (a, b) { return b.score - a.score; });
-        list.forEach(function (r) { r.isMine = String(r.nick).toLowerCase() === mine; });
+        var list = Object.keys(best).map(function (k) { return best[k]; });
+        list.sort(function (a, b) {
+          var av = metric === 'trainer' ? (a.points || 0) : (a.score || 0);
+          var bv = metric === 'trainer' ? (b.points || 0) : (b.score || 0);
+          return bv - av;
+        });
+        list.forEach(function (r) {
+          r.isMine = (mineTg && r.tg_id && Number(r.tg_id) === Number(mineTg)) ||
+                     String(r.nick || '').toLowerCase() === mineNick;
+          r.metricValue = metric === 'trainer' ? (r.points || 0) : (r.score || 0);
+        });
         return list;
       })
       .catch(function () { return []; });
@@ -365,10 +438,13 @@ var Rush = (function () {
 
   function renderLeague() {
     if (!dom.leagueBody) { return; }
+    var mode = state.leagueMode || 'rush';
     dom.leagueBody.innerHTML = '<div class="league-empty">Загружаю таблицу…</div>';
-    fetchLeague().then(function (list) {
+    fetchLeague(mode).then(function (list) {
       if (!list.length) {
-        dom.leagueBody.innerHTML = '<div class="league-empty">На этой неделе ещё нет результатов. Сыграй штурм — и ты будешь первым.</div>';
+        dom.leagueBody.innerHTML = '<div class="league-empty">' + (mode === 'trainer'
+          ? 'На этой неделе ещё никто не набрал очки в тренажёре. Пройди линию дебюта — и ты будешь первым.'
+          : 'На этой неделе ещё нет результатов. Сыграй штурм — и ты будешь первым.') + '</div>';
         return;
       }
       var html = '';
@@ -380,9 +456,12 @@ var Rush = (function () {
         var place = i + 1;
         html += '<div class="league-row' + (r.isMine ? ' is-mine' : '') + '">' +
           '<span class="league-place">' + place + '</span>' +
-          '<span class="league-nick">' + escapeHtml(String(r.nick || '—')) + '</span>' +
-          '<span class="league-score">' + r.score + '</span>' +
-          '<span class="league-sub">' + r.solved + ' задач · серия ' + r.streak + '</span>' +
+          '<span class="league-nick">' + escapeHtml(String(r.nick || '—')) +
+            (r.isMine ? ' <i class="league-you">ты</i>' : '') + '</span>' +
+          '<span class="league-score">' + (mode === 'trainer' ? r.points + ' очк.' : r.score) + '</span>' +
+          '<span class="league-sub">' + (mode === 'trainer'
+            ? 'очки за пройденные линии'
+            : r.solved + ' задач · серия ' + r.streak) + '</span>' +
           '</div>';
       });
       dom.leagueBody.innerHTML = html;
@@ -415,6 +494,8 @@ var Rush = (function () {
   function league() {
     if (dom.nickInput) { dom.nickInput.value = nick(); }
     renderLeague();
+    var myTrainer = pointsState().total;
+    if (dom.leaguePoints) { dom.leaguePoints.textContent = String(myTrainer); }
     if (window.showScreen) { window.showScreen('league'); }
   }
 
@@ -435,6 +516,7 @@ var Rush = (function () {
       leagueBody: $('#leagueBody'),
       leagueMine: $('#leagueMine'),
       nickInput: $('#leagueNick'),
+      leaguePoints: $('#leaguePoints'),
       bestScore: $('#rushBest')
     };
 
@@ -471,6 +553,20 @@ var Rush = (function () {
     on($('#btnRushLeague'), 'click', league);
     on($('#btnLeagueRefresh'), 'click', renderLeague);
 
+    var leagueMode = $('#leagueMode');
+    if (leagueMode) {
+      leagueMode.addEventListener('click', function (e) {
+        var btn = e.target.closest('.seg');
+        if (!btn) { return; }
+        state.leagueMode = btn.dataset.mode || 'rush';
+        Array.prototype.forEach.call(leagueMode.querySelectorAll('.seg'), function (b) {
+          b.classList.toggle('is-active', b === btn);
+        });
+        haptic('light');
+        renderLeague();
+      });
+    }
+
     if (dom.nickInput) {
       dom.nickInput.addEventListener('change', function () {
         var v = String(dom.nickInput.value || '').trim().slice(0, 16);
@@ -485,5 +581,13 @@ var Rush = (function () {
     init();
   }
 
-  return { open: open, league: league, init: init, state: state };
+  return {
+    open: open,
+    league: league,
+    init: init,
+    state: state,
+    award: award,
+    points: function () { return pointsState().total; },
+    submitPoints: submitPoints
+  };
 })();

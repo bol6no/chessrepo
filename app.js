@@ -151,7 +151,7 @@
     anim: true,
     board: 'green',
     level: 'normal',
-    pieces: 'carved'
+    pieces: 'maestro'
   };
 
   var settings = Object.assign({}, DEFAULT_SETTINGS);
@@ -614,22 +614,59 @@
     if (dom.openingsEmpty) { dom.openingsEmpty.hidden = true; }
     if (dom.openingsCount) { dom.openingsCount.textContent = String(items.length); }
 
+    /* Один дебют = одна карточка. Варианты (Пирц, итальянская, сицилианская)
+       больше не дублируют друг друга списком: они лежат чипами внутри карточки. */
+    var groups = [];
+    var index = {};
+    for (var g = 0; g < items.length; g++) {
+      var item = items[g];
+      var fam = item.family || item.name;
+      if (!index[fam]) {
+        index[fam] = { title: fam, list: [] };
+        groups.push(index[fam]);
+      }
+      index[fam].list.push(item);
+    }
+
+    function progressOf(op) {
+      var data = store.drill && store.drill[op.id];
+      if (!data) { return openingProgress(op); }
+      return openingProgress(op);
+    }
+
     var html = '';
-    for (var i = 0; i < items.length; i++) {
-      var op = items[i];
-      var pct = openingProgress(op);
-      var sideClass = op.side === 'w' ? 'white' : 'black';
-      var sideText = op.side === 'w' ? 'белые' : 'чёрные';
-      var icon = op.side === 'w' ? 'wN' : 'bN';
-      html += '<button class="op-card" type="button" data-id="' + escapeHtml(op.id) + '">' +
+    for (var gi = 0; gi < groups.length; gi++) {
+      var group = groups[gi];
+      var head = group.list[0];
+      var pct = progressOf(head);
+      var sideClass = head.side === 'w' ? 'white' : 'black';
+      var sideText = head.side === 'w' ? 'белые' : 'чёрные';
+      var icon = head.side === 'w' ? 'wN' : 'bN';
+      var variantsHtml = '';
+      if (group.list.length > 1) {
+        variantsHtml = '<span class="op-variants">';
+        for (var vi = 0; vi < group.list.length; vi++) {
+          var v = group.list[vi];
+          var vpct = progressOf(v);
+          variantsHtml += '<span class="op-variant' + (vpct ? ' has-progress' : '') +
+            '" role="button" tabindex="0" data-id="' + escapeHtml(v.id) + '">' +
+            escapeHtml(v.variant || v.name) +
+            (vpct ? '<i>' + vpct + '%</i>' : '') +
+            '</span>';
+        }
+        variantsHtml += '</span>';
+      }
+      html += '<button class="op-card' + (group.list.length > 1 ? ' op-card--family' : '') + '" type="button" data-id="' + escapeHtml(head.id) + '">' +
         '<span class="op-board"><svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-' + icon + '"></use></svg></span>' +
         '<span class="op-body">' +
-          '<span class="op-name">' + escapeHtml(op.name) + '</span>' +
+          '<span class="op-name">' + escapeHtml(group.title) + '</span>' +
           '<span class="op-meta">' +
             '<span class="op-side ' + sideClass + '">' + sideText + '</span>' +
-            '<span class="op-dot"></span>' + escapeHtml(op.eco) +
-            '<span class="op-dot"></span>' + op.moves.length + ' ходов' +
+            '<span class="op-dot"></span>' + escapeHtml(head.eco) +
+            '<span class="op-dot"></span>' + head.moves.length + ' ходов' +
+            (group.list.length > 1 ? '<span class="op-dot"></span>' + group.list.length + ' варианта' : '') +
           '</span>' +
+          variantsHtml +
         '</span>' +
         '<span class="op-progress">' +
           '<span class="op-progress-num' + (pct ? '' : ' is-zero') + '">' + (pct ? pct + '%' : '—') + '</span>' +
@@ -650,6 +687,10 @@
     if (dom.statStreak) { dom.statStreak.textContent = String(store.streakDays || 0); }
     var rushBestHome = $('#rushBestHome');
     if (rushBestHome) { rushBestHome.textContent = localStorage.getItem('tempo.rush.best') || '0'; }
+    var weekPoints = $('#weekPoints');
+    if (weekPoints && window.Rush && window.Rush.points) {
+      weekPoints.textContent = String(window.Rush.points());
+    }
 
     var noSessions = !(store.sessions > 0);
     if (dom.heroStats) { dom.heroStats.classList.toggle('is-empty', noSessions); }
@@ -906,11 +947,26 @@
       delete data.helped[ply];
       state.drill.streak = (state.drill.streak || 0) + 1;
       saveStore();
+      if (window.Rush && window.Rush.award) {
+        window.Rush.award(3);
+        refreshHomeStats();
+      }
       setCoach('best', 'Верно · ' + (step.name || 'теория'), step.plan || '', []);
       state.coachFull = step.traps ? 'Ловушки и ошибки: ' + step.traps : '';
       haptic('success');
       drillRender();
       /* Даём прочитать объяснение: иначе следующий вопрос затирал его мгновенно */
+      if (window.Rush && window.Rush.award) {
+        var lineDone = drillLine().every(function (st, ix) {
+          return ix === ply || (data.learned[ix] === 1);
+        });
+        if (lineDone && !data.bonusPaid) {
+          data.bonusPaid = 1;
+          data.learnedAll = 1;
+          saveStore();
+          window.Rush.award(25);
+        }
+      }
       setTimeout(function () {
         if (state.drill && state.drill.mode === 'line') { drillAdvance(); }
       }, 1250);
@@ -1068,6 +1124,7 @@
       state.drill.doneMap[b.id] = 1;
       data.branches[b.id] = 1;
       saveStore();
+      if (window.Rush && window.Rush.award) { window.Rush.award(5); }
       setCoach('best', 'Верно · ' + b.name, b.why || '', []);
       state.coachFull = '';
       haptic('success');
@@ -2913,7 +2970,7 @@
         b.classList.toggle('is-active', b.dataset.level === settings.level);
       });
     }
-    applyPieceSet(settings.pieces || 'carved');
+    applyPieceSet(settings.pieces || 'maestro');
     if (state.game) { renderCoords(); renderBoard(); }
     updateEvalBar();
   }
@@ -3017,6 +3074,8 @@
   }
 
   function bindEvents() {
+    window.showScreen = showScreen;
+
     on($('#cardRush'), 'click', function () { if (window.Rush) { window.Rush.open(); } });
     on($('#cardLeague'), 'click', function () { if (window.Rush) { window.Rush.league(); } });
     on($('#btnRushLeague2'), 'click', function () { if (window.Rush) { window.Rush.league(); } });
@@ -3025,7 +3084,6 @@
       if (state.screen === 'rush' || state.screen === 'league') {
         if (window.Rush && window.Rush.state) { clearInterval(window.Rush.state.timerId); }
         showScreen('home');
-    window.showScreen = showScreen;
         return;
       }
       if (state.game && !state.gameOver && state.history.length) { state.gameOver = true; }
@@ -3093,6 +3151,12 @@
 
     /* Выбор дебюта */
     on(dom.openingsList, 'click', function (e) {
+      var chip = e.target.closest ? e.target.closest('.op-variant') : null;
+      if (chip) {
+        e.stopPropagation();
+        startGame(chip.dataset.id);
+        return;
+      }
       var card = e.target.closest ? e.target.closest('.op-card') : null;
       if (!card) { return; }
       startGame(card.dataset.id);
